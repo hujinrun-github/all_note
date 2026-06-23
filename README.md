@@ -10,7 +10,7 @@
 | 编辑器 | Tiptap v3 (ProseMirror) |
 | 状态管理 | Zustand + TanStack React Query |
 | 后端 | Go + Gin |
-| 数据库 | SQLite (FTS5 全文搜索) |
+| 数据库 | PostgreSQL（默认）/ SQLite（FTS5 全文搜索）|
 
 ## 项目结构
 
@@ -27,13 +27,116 @@
 ├── backend/                   # Go 后端
 │   └── internal/
 │       ├── handler/           # HTTP 处理器
-│       ├── repository/        # 数据层 (SQLite + FTS5)
+│       ├── repository/        # 数据层
+│       ├── storage/           # 存储抽象层（PostgreSQL / SQLite）
 │       ├── service/           # 业务逻辑层
 │       ├── model/             # 数据模型
 │       ├── router/            # 路由注册
 │       └── middleware/        # 中间件 (CORS)
 └── README.md
 ```
+
+## 存储后端
+
+FlowSpace 支持两种存储后端：**PostgreSQL**（默认）和 **SQLite**。按部署场景选择。
+
+### 快速对比
+
+| | PostgreSQL（默认） | SQLite |
+|---|---|---|
+| **启动方式** | `make dev` / `make dev-prod`（已配好 PG） | 需显式切换：见下方 SQLite 启动 |
+| **部署依赖** | 需要运行中的 PostgreSQL 实例 | 零依赖，文件即数据库 |
+| **全文搜索** | `tsvector` + `tsquery` | FTS5 |
+| **高级搜索** | ✅ 三元组模糊搜索（`pg_trgm`） | ❌ |
+| **JSON 列** | ✅ JSONB | ❌ |
+| **数组列** | ✅ PostgreSQL 原生数组 | ❌ |
+| **时间范围** | ✅ `tsrange` | ❌ |
+| **并发** | 多用户，连接池（最大 10 / 空闲 5） | 单写入者 + WAL 读取 |
+| **适用场景** | 团队部署、生产环境 | 本地开发、离线使用、单用户 |
+
+### PostgreSQL（默认）
+
+后端默认使用 PostgreSQL。设置方式：
+
+```bash
+# 必须的环境变量
+FLOWSPACE_DATABASE_DRIVER=postgres          # "postgres" 是默认值，可省略
+FLOWSPACE_DATABASE_URL="postgres://user:password@host:port/dbname?sslmode=disable"
+```
+
+**示例 — 日常开发（测试库）：**
+
+```bash
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace_test?sslmode=disable" make dev
+```
+
+**示例 — 正式库：**
+
+```bash
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace?sslmode=disable" make dev-prod
+```
+
+> **项目默认 PostgreSQL 地址**：`192.168.1.20:19588`，用户 `postgres`，密码 `<PG_PASSWORD>`。
+> 测试库名 `flowspace_test`，正式库名 `flowspace`。
+
+### SQLite
+
+如需使用 SQLite（无外部数据库依赖），显式设置 driver 和文件路径：
+
+```bash
+FLOWSPACE_DATABASE_DRIVER=sqlite
+FLOWSPACE_SQLITE_PATH="backend/flowspace.db"
+```
+
+**示例 — 测试环境：**
+
+```bash
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="backend/flowspace.test.db" \
+make dev
+```
+
+PowerShell：
+
+```powershell
+$env:FLOWSPACE_DATABASE_DRIVER = "sqlite"
+$env:FLOWSPACE_SQLITE_PATH = "backend/flowspace.test.db"
+make dev
+```
+
+**示例 — 后端单独启动（SQLite）：**
+
+```bash
+cd backend
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="flowspace.test.db" \
+FLOWSPACE_ENV=test \
+go run ./cmd/server
+```
+
+### 环境与数据库名校验
+
+后端会校验环境与数据库名的对应关系，防止误操作：
+
+| FLOWSPACE_ENV | PostgreSQL 库名要求 | SQLite 文件名要求 |
+|---|---|---|
+| `test` | 必须包含 `test`（如 `flowspace_test`） | 不能是 `flowspace.db` |
+| `prod` | 不能是 `flowspace_test` | 不能是 `flowspace.test.db` |
+
+### 从 SQLite 迁移到 PostgreSQL
+
+项目内置迁移工具：
+
+```bash
+cd backend
+FLOWSPACE_SQLITE_PATH="flowspace.db" \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace?sslmode=disable" \
+go run ./cmd/migrate_sqlite_to_pg
+```
+
+> 注意：两个后端之间的数据不共享。切换驱动意味着使用独立的数据库。迁移工具仅支持 SQLite → PostgreSQL 方向。
+
+---
 
 ## 启动方式
 
@@ -43,11 +146,12 @@
 make dev
 ```
 
-`make dev` 默认启动测试服务，不会访问正式 SQLite：
+`make dev` 默认启动测试服务，使用 PostgreSQL（需配置 `FLOWSPACE_DATABASE_URL`）：
 
 - 前端：`http://127.0.0.1:4100`
 - 后端：`http://127.0.0.1:4101/api`
-- SQLite：`backend/flowspace.test.db`
+- PostgreSQL：`flowspace_test`
+- SQLite（如已切换驱动）：`backend/flowspace.test.db`
 
 自定义测试端口：
 
@@ -65,13 +169,13 @@ Makefile 会调用通用启动脚本 `scripts/start-flowspace.mjs`，自动释�
 make dev-test
 # http://127.0.0.1:4100
 # http://127.0.0.1:4101/api
-# backend/flowspace.test.db
+# PostgreSQL: flowspace_test  /  SQLite: backend/flowspace.test.db
 
 # 正式服务：prod DB + 正式入口，需要明确使用 prod 命令
 make dev-prod
 # http://127.0.0.1:4200
 # http://127.0.0.1:4201/api
-# backend/flowspace.db
+# PostgreSQL: flowspace  /  SQLite: backend/flowspace.db
 
 # 单独停止测试服务
 make kill-test
@@ -84,10 +188,10 @@ make kill-prod
 
 当前 Tailscale Funnel 域名：
 
-| 环境 | 外网入口 | 本地公开前端 | 后端 | SQLite |
+| 环境 | 外网入口 | 本地公开前端 | 后端 | 数据库 |
 |------|----------|--------------|------|--------|
-| 正式 | `https://tylerhu-1.king-shiner.ts.net/all-note/` | `http://127.0.0.1:4200/all-note/` | `4201` | `backend/flowspace.db` |
-| 测试 | `https://tylerhu-1.king-shiner.ts.net/all-note-test/` | `http://127.0.0.1:4100/all-note-test/` | `4101` | `backend/flowspace.test.db` |
+| 正式 | `https://tylerhu-1.king-shiner.ts.net/all-note/` | `http://127.0.0.1:4200/all-note/` | `4201` | PostgreSQL `flowspace` |
+| 测试 | `https://tylerhu-1.king-shiner.ts.net/all-note-test/` | `http://127.0.0.1:4100/all-note-test/` | `4101` | PostgreSQL `flowspace_test` |
 
 重启单个公开前端或重新写入 Tailscale 映射：
 
@@ -113,14 +217,14 @@ Windows 下也可以一次启动两个公开前端并写入两个 Funnel path：
 ### 通用启动脚本
 
 ```bash
-# 正式库：backend/flowspace.db，4201/4200
+# 正式库（默认 PostgreSQL），4201/4200
 node scripts/start-flowspace.mjs --env prod
 
-# 测试库：backend/flowspace.test.db，4101/4100
+# 测试库（默认 PostgreSQL），4101/4100
 node scripts/start-flowspace.mjs --env test
 
-# 自定义 SQLite 文件
-node scripts/start-flowspace.mjs --db tmp/local-sandbox.db
+# 自定义 SQLite 文件（需同时设置 FLOWSPACE_DATABASE_DRIVER=sqlite）
+FLOWSPACE_DATABASE_DRIVER=sqlite node scripts/start-flowspace.mjs --db tmp/local-sandbox.db
 
 # 自定义启动命令
 node scripts/start-flowspace.mjs \
@@ -132,8 +236,8 @@ node scripts/start-flowspace.mjs \
 
 ```bash
 DB_ENV=prod make dev-prod
-DB_PATH=tmp/local-prod-sandbox.db make dev-prod
-TEST_DB_PATH=tmp/local-test-sandbox.db make dev-test
+DB_PATH=tmp/local-prod-sandbox.db make dev-prod                     # SQLite 模式
+TEST_DB_PATH=tmp/local-test-sandbox.db make dev-test                 # SQLite 模式
 BACKEND_CMD="go run ./cmd/server" FRONTEND_CMD="npm run dev -- --host 127.0.0.1 --port 4100" make dev-test
 ```
 
@@ -148,41 +252,78 @@ Linux/macOS 使用 GNU Make 即可，Makefile 不依赖平台专属 shell 语法
 
 ### 端口配置
 
-| 环境 | 前端端口 | 后端端口 | 后端存储环境 | SQLite 文件 |
-|------|----------|----------|--------------|-------------|
-| 测试 | `4100` | `4101` | `FLOWSPACE_ENV=test` | `backend/flowspace.test.db` |
-| 正式 | `4200` | `4201` | `FLOWSPACE_ENV=prod` | `backend/flowspace.db` |
+| 环境 | 前端端口 | 后端端口 | 后端存储环境 | 数据库 |
+|------|----------|----------|--------------|--------|
+| 测试 | `4100` | `4101` | `FLOWSPACE_ENV=test` | PostgreSQL `flowspace_test` / SQLite `backend/flowspace.test.db` |
+| 正式 | `4200` | `4201` | `FLOWSPACE_ENV=prod` | PostgreSQL `flowspace` / SQLite `backend/flowspace.db` |
 
 `frontend/.env.example` 和本地 `frontend/.env` 默认使用 `VITE_BACKEND_PORT=4101`，用于日常开发测试服务；`frontend/.env.production` 固定为 `VITE_BACKEND_PORT=4201`，用于正式构建或正式服务。
 
 ### 数据库存储隔离
 
-后端按环境隔离 SQLite。日常开发使用测试存储，启动后端或 seed 时设置：
+后端按环境隔离数据库。支持 PostgreSQL 和 SQLite 两种驱动。
+
+#### PostgreSQL 模式（默认）
+
+日常开发使用测试存储，启动后端时设置：
 
 ```bash
-FLOWSPACE_ENV=test go run ./cmd/server
-```
+# 测试库
+FLOWSPACE_ENV=test \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace_test?sslmode=disable" \
+go run ./cmd/server
 
-这会监听测试端口 `4101` 并切换到 `backend/flowspace.test.db`。正式环境使用：
-
-```bash
-FLOWSPACE_ENV=prod go run ./cmd/server
-```
-
-这会监听正式端口 `4201` 并使用 `backend/flowspace.db`。如需完全自定义 SQLite 文件路径：
-
-```bash
-FLOWSPACE_DB_PATH=tmp/local-sandbox.db go run ./cmd/server
+# 正式库
+FLOWSPACE_ENV=prod \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace?sslmode=disable" \
+go run ./cmd/server
 ```
 
 PowerShell 写法：
 
 ```powershell
-$env:FLOWSPACE_ENV = "test"; go run ./cmd/server
-$env:FLOWSPACE_DB_PATH = "tmp/local-sandbox.db"; go run ./cmd/server
+$env:FLOWSPACE_ENV = "test"
+$env:FLOWSPACE_DATABASE_URL = "postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace_test?sslmode=disable"
+go run ./cmd/server
 ```
 
-`FLOWSPACE_DB_PATH` 优先级最高，适合临时验证或 CI；服务启动日志会打印当前环境和数据库路径。
+#### SQLite 模式
+
+```bash
+# 测试库
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="flowspace.test.db" \
+FLOWSPACE_ENV=test \
+go run ./cmd/server
+
+# 正式库
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="flowspace.db" \
+FLOWSPACE_ENV=prod \
+go run ./cmd/server
+```
+
+PowerShell 写法：
+
+```powershell
+$env:FLOWSPACE_ENV = "test"
+$env:FLOWSPACE_DATABASE_DRIVER = "sqlite"
+$env:FLOWSPACE_SQLITE_PATH = "flowspace.test.db"
+go run ./cmd/server
+```
+
+> 启动日志会打印当前驱动、数据库名和存储能力（capabilities），方便确认实际使用的后端。
+
+### 环境变量速查
+
+| 变量 | 必填 | 默认值 | 说明 |
+|---|---|---|---|
+| `FLOWSPACE_ENV` | 否 | `prod` | 环境：`prod` 或 `test` |
+| `FLOWSPACE_DATABASE_DRIVER` | 否 | `postgres` | 存储驱动：`postgres` 或 `sqlite` |
+| `FLOWSPACE_DATABASE_URL` | PG 必填 | — | PostgreSQL 连接 URL |
+| `FLOWSPACE_SQLITE_PATH` | SQLite 必填 | — | SQLite 数据库文件路径 |
+| `PORT` | 否 | `4201` (prod) / `4101` (test) | 后端端口 |
+| `FRONTEND_PORT` | 否 | `4200` (prod) / `4100` (test) | 前端开发服务器端口 |
 
 ### 笔记同步目标与绑定
 
@@ -269,14 +410,34 @@ node .\scripts\start-flowspace.mjs --env test
 cd backend
 go build -o server ./cmd/server
 
+# === PostgreSQL 模式（默认） ===
+
+# 测试后端：4101 + flowspace_test
+FLOWSPACE_ENV=test \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace_test?sslmode=disable" \
+./server
+
+# 正式后端：4201 + flowspace
+FLOWSPACE_ENV=prod \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace?sslmode=disable" \
+./server
+
+# === SQLite 模式 ===
+
 # 测试后端：4101 + flowspace.test.db
-FLOWSPACE_ENV=test ./server
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="flowspace.test.db" \
+FLOWSPACE_ENV=test \
+./server
 
 # 正式后端：4201 + flowspace.db
-FLOWSPACE_ENV=prod ./server
+FLOWSPACE_DATABASE_DRIVER=sqlite \
+FLOWSPACE_SQLITE_PATH="flowspace.db" \
+FLOWSPACE_ENV=prod \
+./server
 
-# 临时覆盖端口或 SQLite
-FLOWSPACE_ENV=test PORT=19080 FLOWSPACE_DB_PATH=tmp/local-test.db ./server
+# 临时覆盖端口
+FLOWSPACE_ENV=test PORT=19080 ./server
 ```
 
 ### 2. 单独启动前端
@@ -294,16 +455,27 @@ VITE_BACKEND_PORT=4201 npx vite --port 4200 --host 127.0.0.1
 
 日常开发访问测试入口 **http://127.0.0.1:4100**。正式入口 **http://127.0.0.1:4200** 只用于真实数据验证。
 
-### 3. 一行启动全部（WSL）
+### 3. 一行启动全部（WSL / Linux）
 
 ```bash
-# 测试后端 + 测试前端
-cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && FLOWSPACE_ENV=test ./server &
+# PostgreSQL 模式 — 测试后端 + 测试前端
+cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && \
+FLOWSPACE_ENV=test \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace_test?sslmode=disable" \
+./server &
 cd /mnt/d/MyGitProject/all_note/frontend && VITE_BACKEND_PORT=4101 npx vite --port 4100 --host 127.0.0.1 &
 
-# 正式后端 + 正式前端
-cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && FLOWSPACE_ENV=prod ./server &
+# PostgreSQL 模式 — 正式后端 + 正式前端
+cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && \
+FLOWSPACE_ENV=prod \
+FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.20:19588/flowspace?sslmode=disable" \
+./server &
 cd /mnt/d/MyGitProject/all_note/frontend && VITE_BACKEND_PORT=4201 npx vite --port 4200 --host 127.0.0.1 &
+
+# SQLite 模式 — 测试后端 + 测试前端
+cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && \
+FLOWSPACE_DATABASE_DRIVER=sqlite FLOWSPACE_SQLITE_PATH="flowspace.test.db" FLOWSPACE_ENV=test ./server &
+cd /mnt/d/MyGitProject/all_note/frontend && VITE_BACKEND_PORT=4101 npx vite --port 4100 --host 127.0.0.1 &
 ```
 
 ## 页面路由
