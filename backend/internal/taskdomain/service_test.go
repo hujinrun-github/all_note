@@ -10,10 +10,11 @@ import (
 
 func TestTaskServiceCreateTaskPersistsCompleteAggregateInOneFencedWrite(t *testing.T) {
 	writer := &serviceWriter{}
-	fencer := &serviceFencer{writer: writer}
+	fencer := &serviceFencer{writer: writer, projectSnapshot: &ProjectSnapshot{Project: ordinaryProject(ProjectStatusPlanning), Revision: 1}}
 	reader := &serviceStateReader{fencer: fencer}
 	service := NewTaskService(fencer, reader)
 	snapshot := serviceTaskSnapshot()
+	snapshot.Task.ProjectID = "project-1"
 	request := CreateTaskRequest{
 		WorkspaceID: "workspace-1", ExpectedRuntimeEpoch: 9, Snapshot: snapshot,
 		CommandID: "command-create", ActorID: "user-1", At: serviceCommandTime(),
@@ -35,6 +36,67 @@ func TestTaskServiceCreateTaskPersistsCompleteAggregateInOneFencedWrite(t *testi
 	assertServiceAudit(t, result, TaskCommandCreate, "command-create", "task-1")
 	if result.TaskRevision() != 1 || result.ScheduleRevision() != 1 || result.LifecycleStatus() != TaskLifecycleDraft {
 		t.Fatalf("create result revisions/status = (%d,%d,%q)", result.TaskRevision(), result.ScheduleRevision(), result.LifecycleStatus())
+	}
+}
+
+func TestTaskServiceCreateTaskInheritsActiveProjectInsideFence(t *testing.T) {
+	for _, status := range []ProjectStatus{ProjectStatusPlanning, ProjectStatusActive, ProjectStatusPaused} {
+		t.Run(string(status), func(t *testing.T) {
+			writer := &serviceWriter{}
+			fencer := &serviceFencer{writer: writer, projectSnapshot: &ProjectSnapshot{Project: ordinaryProject(status), Revision: 3}}
+			service := NewTaskService(fencer, &serviceStateReader{fencer: fencer})
+			snapshot := serviceTaskSnapshot()
+			snapshot.Task.ProjectID = "project-1"
+			result, err := service.CreateTask(context.Background(), CreateTaskRequest{
+				WorkspaceID: "workspace-1", ExpectedRuntimeEpoch: 9, Snapshot: snapshot,
+				CommandID: "command-create", ActorID: "user-1", At: serviceCommandTime(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := TaskLifecycleDraft
+			if status == ProjectStatusActive {
+				want = TaskLifecycleActive
+			}
+			if result.LifecycleStatus() != want || writer.created.Task.LifecycleStatus != want {
+				t.Fatalf("initial lifecycle = %q / %q, want %q", result.LifecycleStatus(), writer.created.Task.LifecycleStatus, want)
+			}
+			if fencer.projectReadCalls != 1 || !fencer.projectReadInsideFence || fencer.beginCalls != 1 || writer.createCalls != 1 || writer.saveCalls != 0 {
+				t.Fatalf("creation must resolve project and insert in one fenced transaction: %#v / %#v", fencer, writer)
+			}
+			if snapshot.Task.LifecycleStatus != TaskLifecycleDraft || !reflect.DeepEqual(writer.created.Occurrences, snapshot.Occurrences) {
+				t.Fatal("creation changed the caller snapshot or per-execution progress")
+			}
+			if result.TaskRevision() != 1 || writer.projectSaveCalls != 0 {
+				t.Fatal("creation must not update the project or publish in a second write")
+			}
+		})
+	}
+}
+
+func TestTaskServiceCreateTaskDoesNotInsertWhenProjectCannotBeResolved(t *testing.T) {
+	writer := &serviceWriter{}
+	fencer := &serviceFencer{writer: writer, projectError: ErrProjectNotFound}
+	service := NewTaskService(fencer, &serviceStateReader{fencer: fencer})
+	result, err := service.CreateTask(context.Background(), CreateTaskRequest{
+		WorkspaceID: "workspace-1", ExpectedRuntimeEpoch: 9, Snapshot: serviceTaskSnapshot(),
+		CommandID: "command-create", ActorID: "user-1", At: serviceCommandTime(),
+	})
+	if !errors.Is(err, ErrProjectNotFound) || !result.IsZero() || writer.createCalls != 0 {
+		t.Fatalf("failed project read inserted a task: result=%#v err=%v writes=%d", result, err, writer.createCalls)
+	}
+}
+
+func TestTaskServiceCreateTaskPreservesExplicitDraftInActiveProject(t *testing.T) {
+	writer := &serviceWriter{}
+	fencer := &serviceFencer{writer: writer}
+	service := NewTaskService(fencer, &serviceStateReader{fencer: fencer})
+	result, err := service.CreateTask(context.Background(), CreateTaskRequest{
+		WorkspaceID: "workspace-1", ExpectedRuntimeEpoch: 9, Snapshot: serviceTaskSnapshot(), KeepDraft: true,
+		CommandID: "command-save-draft", ActorID: "user-1", At: serviceCommandTime(),
+	})
+	if err != nil || result.LifecycleStatus() != TaskLifecycleDraft || writer.created.Task.LifecycleStatus != TaskLifecycleDraft {
+		t.Fatalf("explicit draft save = %#v / %#v, err=%v", result, writer.created, err)
 	}
 }
 

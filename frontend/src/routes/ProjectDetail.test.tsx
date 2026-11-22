@@ -126,12 +126,19 @@ describe('Project detail v2', () => {
     } as unknown as ReturnType<typeof roadmapHooks.useGenerateRoadmapMutation>)
   })
 
-  it('creates a task in the current project and keeps definition state separate', async () => {
+  it('creates a task in the current project and shows only the task lifecycle in the list', async () => {
     renderDetail()
     const user = userEvent.setup()
 
-    expect(screen.getByText('定义：进行中')).toBeVisible()
-    expect(screen.getByLabelText('执行状态：未开始')).toBeVisible()
+    const tasks = screen.getByRole('list', { name: '项目任务' })
+    expect(
+      within(tasks).getByLabelText(`${taskDefinition.title}任务状态`)
+    ).toHaveTextContent('进行中')
+    expect(screen.queryByText('定义：进行中')).not.toBeInTheDocument()
+    expect(
+      within(tasks).queryByLabelText('执行状态：未开始')
+    ).not.toBeInTheDocument()
+    expect(within(tasks).getByText('1 次执行')).toBeVisible()
     await user.click(screen.getByRole('button', { name: '打开添加任务' }))
     await user.type(screen.getByLabelText('任务标题'), '完成领域评审')
     await user.click(screen.getByRole('button', { name: '添加任务' }))
@@ -142,6 +149,40 @@ describe('Project detail v2', () => {
         title: '完成领域评审',
       })
     )
+  })
+
+  it('keeps execution progress collapsed until the task execution records are opened', async () => {
+    renderDetail()
+    const user = userEvent.setup()
+    const tasks = screen.getByRole('list', { name: '项目任务' })
+    await user.click(
+      within(tasks).getByRole('heading', { name: taskDefinition.title })
+    )
+    expect(screen.queryByText('近期日程')).not.toBeInTheDocument()
+    const records = screen.getByRole('button', { name: '执行记录（1）' })
+    expect(records).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('执行状态：未开始')).not.toBeInTheDocument()
+    await user.click(records)
+    expect(records).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('本次执行')).toBeVisible()
+    expect(screen.getByLabelText('执行状态：未开始')).toBeVisible()
+    await user.click(records)
+    expect(screen.queryByLabelText('执行状态：未开始')).not.toBeInTheDocument()
+    await user.click(
+      within(tasks).getByRole('button', {
+        name: `查看${taskDefinition.title}的执行记录`,
+      })
+    )
+    expect(records).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('执行状态：未开始')).toBeVisible()
+  })
+
+  it('restores expanded execution records from a deep link', () => {
+    renderDetail('/projects/project-1?task_id=task-1&execution_records=1')
+    expect(
+      screen.getByRole('button', { name: '执行记录（1）' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('执行状态：未开始')).toBeVisible()
   })
 
   it('uses the overview summary for progress and badges independently of visible tasks', () => {

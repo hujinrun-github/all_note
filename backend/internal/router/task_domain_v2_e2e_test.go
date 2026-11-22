@@ -125,14 +125,25 @@ func TestTaskDomainV2HTTPSQLiteSmoke(t *testing.T) {
 	if len(dateTask.Occurrences) != 1 || len(timeBlockTask.Occurrences) != 1 || len(recurringTask.Occurrences) != 3 {
 		t.Fatalf("materialized occurrence counts date/time/recurring = %d/%d/%d", len(dateTask.Occurrences), len(timeBlockTask.Occurrences), len(recurringTask.Occurrences))
 	}
+	for _, created := range []taskDomainV2SmokeCreateTaskResponse{inboxTask, dateTask, timeBlockTask, recurringTask} {
+		if created.Task.LifecycleStatus != "active" || created.Task.Revision != 1 {
+			t.Fatalf("active project must create an active task without a separate publish: %#v", created.Task)
+		}
+		for _, occurrence := range created.Occurrences {
+			if occurrence.ExecutionStatus != "open" {
+				t.Fatalf("task activation must preserve independent execution progress: %#v", occurrence)
+			}
+		}
+		persisted := taskDomainV2SmokeRequest[struct {
+			Task handler.TaskV2DTO `json:"task"`
+		}](t, client, server.URL, primaryCookie, http.MethodGet, "/api/tasks/"+created.Task.ID, nil, http.StatusOK)
+		if persisted.Task.LifecycleStatus != "active" {
+			t.Fatalf("created lifecycle was not persisted: %#v", persisted.Task)
+		}
+	}
 
 	workflowTaskRevision := recurringTask.Task.Revision
 	workflowScheduleRevision := recurringTask.Task.ScheduleRevision
-	publish := taskDomainV2SmokeRequest[handler.TaskAggregateCommandResponse](t, client, server.URL, primaryCookie, http.MethodPost,
-		"/api/tasks/"+recurringTask.Task.ID+"/publish", map[string]any{
-			"expected_task_revision": workflowTaskRevision, "expected_schedule_revision": workflowScheduleRevision,
-		}, http.StatusOK)
-	workflowTaskRevision = publish.TaskRevision
 	occurrence := recurringTask.Occurrences[0]
 	commands := []struct {
 		name       string
@@ -193,7 +204,7 @@ func TestTaskDomainV2HTTPSQLiteSmoke(t *testing.T) {
 	}
 
 	t.Run("complete learning project after cancelling draft tasks", func(t *testing.T) {
-		project := taskDomainV2SmokeCreateProject(t, client, server.URL, primaryCookie, "草稿任务项目", "learning", "long")
+		project := taskDomainV2SmokeCreateProjectWithStatus(t, client, server.URL, primaryCookie, "草稿任务项目", "learning", "long", "planning")
 		tasks := make([]taskDomainV2SmokeCreateTaskResponse, 0, 2)
 		for _, title := range []string{"搭建训练流程", "模型微调"} {
 			task := taskDomainV2SmokeCreateTask(t, client, server.URL, primaryCookie, map[string]any{
@@ -205,6 +216,9 @@ func TestTaskDomainV2HTTPSQLiteSmoke(t *testing.T) {
 			}
 			tasks = append(tasks, task)
 		}
+		activated := taskDomainV2SmokeRequest[handler.ProjectCommandV2Response](t, client, server.URL, primaryCookie, http.MethodPost,
+			"/api/projects/"+project.ID+"/activate", map[string]any{"expected_project_revision": project.Revision}, http.StatusOK)
+		project.Revision = activated.ProjectRevision
 		for _, task := range tasks {
 			occurrence := task.Occurrences[0]
 			cancelled := taskDomainV2SmokeRequest[handler.TaskAggregateCommandResponse](t, client, server.URL, primaryCookie, http.MethodPost,
@@ -324,6 +338,9 @@ func TestTaskDomainV2HTTPSQLiteSmoke(t *testing.T) {
 	}](t, client, server.URL, primaryCookie, http.MethodGet, "/api/projects/"+planning.ID, nil, http.StatusOK)
 	if projectBeforeTaskUpdate.Project.Status != "planning" {
 		t.Fatalf("task creation unexpectedly started project: %#v", projectBeforeTaskUpdate.Project)
+	}
+	if planningTask.Task.LifecycleStatus != "draft" {
+		t.Fatalf("planning project must still create draft tasks: %#v", planningTask.Task)
 	}
 	taskDomainV2SmokeRequest[handler.TaskAggregateCommandResponse](t, client, server.URL, primaryCookie, http.MethodPatch,
 		"/api/tasks/"+planningTask.Task.ID, map[string]any{
