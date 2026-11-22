@@ -1654,6 +1654,58 @@
 .td-project-task-title h3 {
   margin: 0;
   font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.td-project-task-title > .td-status {
+  flex-shrink: 0;
+}
+
+.td-project-task-meta {
+  align-items: center;
+}
+
+.td-execution-records {
+  min-width: 0;
+  border-top: 1px solid var(--td-line);
+  padding-top: 12px;
+}
+
+.td-execution-records p,
+.td-execution-records time {
+  color: var(--td-faint);
+  font-size: 12px;
+}
+
+.td-execution-records > p {
+  margin: 6px 12px;
+}
+
+.td-execution-records ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.td-execution-records li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--td-line);
+  padding: 12px;
+}
+
+.td-execution-records li > div {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.td-execution-records li > .td-status {
+  flex-shrink: 0;
 }
 
 .td-project-task-meta,
@@ -2904,6 +2956,10 @@
 .td-project-detail-v3 .td-project-overview {
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 24px;
+}
+
+.td-project-detail-v3 .td-project-overview.is-single-column {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .td-project-main-column {

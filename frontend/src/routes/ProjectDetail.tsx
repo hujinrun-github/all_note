@@ -581,7 +581,7 @@ export default function ProjectDetail() {
               {project.horizon === 'short' ? '短期' : '长期'}
             </span>
           </div>
-          <p>在一个目标下查看任务定义、每次执行和近期日程。</p>
+          <p>在一个目标下查看任务、执行记录和近期日程。</p>
           <div
             className="td-project-progress"
             aria-label={`项目进度 ${project.summary.completed_task_count}/${project.summary.total_actionable_task_count}${progressStatus ? `，${progressStatus}` : ''}`}
@@ -797,6 +797,7 @@ export default function ProjectDetail() {
             updateSearchParams({
               section: section === 'overview' ? null : section,
               task_id: null,
+              execution_records: null,
             })
           }
         >
@@ -805,7 +806,9 @@ export default function ProjectDetail() {
           >
             <div className="td-project-content">
               {activeSection === 'overview' || activeSection === 'tasks' ? (
-                <div className="td-project-overview">
+                <div
+                  className={`td-project-overview ${activeSection !== 'overview' || selectedTask ? 'is-single-column' : ''}`}
+                >
                   <div className="td-project-main-column">
                     {activeSection === 'overview' &&
                     project.kind === 'learning' ? (
@@ -822,12 +825,12 @@ export default function ProjectDetail() {
                       aria-label="项目任务"
                     >
                       <header className="td-section-heading">
-                        <strong>
-                          {activeSection === 'overview'
-                            ? '正在推进'
-                            : '任务定义'}
-                        </strong>
-                        <span>当前项目的任务定义</span>
+                        <strong>项目任务</strong>
+                        <span>
+                          {project.status === 'active'
+                            ? '新建任务默认进行中'
+                            : '当前项目的任务'}
+                        </span>
                       </header>
                       {(tasksQuery.data ?? []).map((task) => {
                         const occurrences = occurrencesByTask.get(task.id) ?? []
@@ -840,11 +843,21 @@ export default function ProjectDetail() {
                             tabIndex={0}
                             key={task.id}
                             onClick={() =>
-                              updateSearchParams({ task_id: task.id })
+                              updateSearchParams({
+                                task_id: task.id,
+                                execution_records: null,
+                              })
                             }
                             onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                updateSearchParams({ task_id: task.id })
+                              if (
+                                event.target === event.currentTarget &&
+                                (event.key === 'Enter' || event.key === ' ')
+                              ) {
+                                event.preventDefault()
+                                updateSearchParams({
+                                  task_id: task.id,
+                                  execution_records: null,
+                                })
                               }
                             }}
                           >
@@ -852,29 +865,28 @@ export default function ProjectDetail() {
                               <h3>{task.title}</h3>
                               <TaskLifecycleStatusLabel
                                 status={task.lifecycle_status}
+                                ariaLabel={`${task.title}任务状态`}
                               />
                             </div>
                             <div className="td-project-task-meta">
-                              <span>
-                                定义：{taskLifecycleText(task.lifecycle_status)}
-                              </span>
                               <span>{priorityText(task.priority)}</span>
-                              <span>{occurrences.length} 个实例</span>
-                            </div>
-                            <div className="td-project-occurrences">
-                              {occurrences.slice(0, 3).map((occurrence) => (
-                                <span key={occurrence.id}>
-                                  <time>
-                                    {formatOccurrenceSchedule(occurrence)}
-                                  </time>
-                                  <span className="td-visually-hidden">
-                                    执行：
-                                  </span>
-                                  <ExecutionStatusLabel
-                                    status={occurrence.execution_status}
-                                  />
-                                </span>
-                              ))}
+                              <span>{projectTaskSchedule(occurrences)}</span>
+                              <span>{occurrences.length} 次执行</span>
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="xs"
+                                aria-label={`查看${task.title}的执行记录`}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  updateSearchParams({
+                                    task_id: task.id,
+                                    execution_records: '1',
+                                  })
+                                }}
+                              >
+                                查看执行记录
+                              </Button>
                             </div>
                           </article>
                         )
@@ -895,7 +907,7 @@ export default function ProjectDetail() {
                       ) : null}
                     </div>
                   </div>
-                  {activeSection === 'overview' ? (
+                  {activeSection === 'overview' && !selectedTask ? (
                     <ProjectAgenda occurrences={occurrencesQuery.data ?? []} />
                   ) : null}
                 </div>
@@ -971,12 +983,21 @@ export default function ProjectDetail() {
 
             {selectedTask ? (
               <TaskDefinitionInspector
+                key={selectedTask.id}
                 commandError={error}
                 task={selectedTask}
                 project={project}
                 occurrences={selectedTaskOccurrences}
                 busy={commandBusy}
-                onClose={() => updateSearchParams({ task_id: null })}
+                executionRecordsOpen={
+                  searchParams.get('execution_records') === '1'
+                }
+                onExecutionRecordsChange={(open) =>
+                  updateSearchParams({ execution_records: open ? '1' : null })
+                }
+                onClose={() =>
+                  updateSearchParams({ task_id: null, execution_records: null })
+                }
                 onUpdate={(input) =>
                   updateTask.mutateAsync({
                     projectID,
@@ -1544,15 +1565,20 @@ function ProjectHistory({ occurrences }: { occurrences: OccurrenceV2[] }) {
   )
 }
 
-function taskLifecycleText(status: TaskV2['lifecycle_status']) {
-  return {
-    draft: '草稿',
-    active: '进行中',
-    paused: '已暂停',
-    completed: '已完成',
-    cancelled: '已取消',
-    archived: '已归档',
-  }[status]
+function projectTaskSchedule(occurrences: OccurrenceV2[]) {
+  const upcoming = occurrences.filter(
+    (occurrence) => !terminalStatuses.has(occurrence.execution_status)
+  )
+  const dated = (upcoming.length > 0 ? upcoming : occurrences)
+    .filter(
+      (occurrence) => occurrence.planned_start_at || occurrence.planned_date
+    )
+    .sort((a, b) =>
+      (a.planned_start_at ?? a.planned_date ?? '').localeCompare(
+        b.planned_start_at ?? b.planned_date ?? ''
+      )
+    )
+  return dated[0] ? formatOccurrenceSchedule(dated[0]) : '未安排日期'
 }
 
 function priorityText(priority: number) {

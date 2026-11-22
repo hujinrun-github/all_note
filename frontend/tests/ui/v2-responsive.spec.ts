@@ -1134,6 +1134,56 @@ test('project list opens project details and primary controls show their panels'
   ).toBeVisible()
 })
 
+test('project tasks show one main status and reveal execution records on demand', async ({
+  page,
+  isMobile,
+}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/projects/personal')
+  const tasks = page.getByRole('list', { name: '项目任务', exact: true })
+  await expect(tasks.getByLabel(`${title}任务状态`)).toHaveText('进行中')
+  await expect(tasks.getByText('定义：进行中')).toHaveCount(0)
+  await expect(tasks.getByLabel('执行状态：未开始')).toHaveCount(0)
+  await expect(tasks.getByText('1 次执行')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('project-task-list.png') })
+  await tasks.getByRole('heading', { name: title }).click()
+  await expect(page.getByText('近期日程', { exact: true })).toHaveCount(0)
+
+  const panel = page.getByRole(isMobile ? 'dialog' : 'complementary', {
+    name: `任务定义：${title}`,
+  })
+  const records = panel.getByRole('button', { name: '执行记录（1）' })
+  await expect(records).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel.getByLabel('执行状态：未开始')).toHaveCount(0)
+  await records.click()
+  await expect(records).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel.getByText('本次执行', { exact: true })).toBeVisible()
+  await expect(panel.getByLabel('执行状态：未开始')).toBeVisible()
+  await expect(page).toHaveURL(/execution_records=1/)
+  await page.reload()
+  await expect(records).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel.getByLabel('执行状态：未开始')).toBeVisible()
+  await records.focus()
+  await page.keyboard.press('Enter')
+  await expect(records).toHaveAttribute('aria-expanded', 'false')
+  await expectNoPageOverflow(page)
+  await page.screenshot({
+    path: info.outputPath('project-task-status-collapsed.png'),
+  })
+  await panel.getByRole('button', { name: '关闭任务定义' }).click()
+  await expect(page.getByText('近期日程', { exact: true })).toBeVisible()
+  await tasks.getByRole('button', { name: `查看${title}的执行记录` }).click()
+  await expect(records).toHaveAttribute('aria-expanded', 'true')
+  await expect(panel.getByLabel('执行状态：未开始')).toBeVisible()
+  await panel.getByLabel('执行状态：未开始').scrollIntoViewIfNeeded()
+  await expectNoPageOverflow(page)
+  await page.screenshot({
+    path: info.outputPath('project-task-execution-records.png'),
+  })
+  expect(errors).toEqual([])
+})
+
 test('desktop pages keep navigation and content usable at laptop and wide widths', async ({
   page,
   isMobile,

@@ -220,11 +220,11 @@ func (t *transaction) CommitPlan(ctx context.Context, request webplanning.Commit
 	receipt := webplanning.Receipt{DraftID: draft.ID, ProjectID: project.Project.ID, TaskIDs: []string{}, OccurrenceIDs: []string{}, RequestID: request.RequestID, RequestHash: hash, CreatedAt: now}
 	for _, item := range items {
 		snapshot := item.snapshot
-		outcome, err := app.Tasks.CreateTask(ctx, taskdomain.CreateTaskRequest{WorkspaceID: t.scope.WorkspaceID, ExpectedRuntimeEpoch: t.runtime.Epoch, Snapshot: snapshot, CommandID: request.RequestID, ActorID: t.scope.ActorID, At: now})
+		outcome, err := app.Tasks.CreateTask(ctx, taskdomain.CreateTaskRequest{WorkspaceID: t.scope.WorkspaceID, ExpectedRuntimeEpoch: t.runtime.Epoch, Snapshot: snapshot, KeepDraft: !request.Publish, CommandID: request.RequestID, ActorID: t.scope.ActorID, At: now})
 		if err != nil {
 			return empty, err
 		}
-		if request.Publish {
+		if request.Publish && outcome.LifecycleStatus == taskdomain.TaskLifecycleDraft {
 			_, err = app.Tasks.ExecuteLifecycleCommand(ctx, taskdomain.LifecycleCommandRequest{WorkspaceID: t.scope.WorkspaceID, TaskID: snapshot.Task.ID, Command: taskdomain.TaskCommandPublish, ExpectedRuntimeEpoch: t.runtime.Epoch, Expected: taskdomain.LifecycleExpectedRevisions{Task: outcome.TaskRevision, Schedule: outcome.ScheduleRevision, Occurrences: map[string]int64{}}, CommandID: request.RequestID, ActorID: t.scope.ActorID, At: now})
 			if err != nil {
 				return empty, err

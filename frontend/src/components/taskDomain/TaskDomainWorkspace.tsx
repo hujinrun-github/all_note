@@ -3,6 +3,7 @@ import {
   Ban,
   CalendarDays,
   Check,
+  ChevronDown,
   Circle,
   Folder,
   ExternalLink,
@@ -48,6 +49,7 @@ import {
 import { TaskRetentionActions } from './TaskRetentionActions'
 import { WeekdayPicker } from './TaskScheduleFields'
 import { DetailPanel } from '../ui/DetailPanel'
+import { Button } from '../ui/button'
 
 export interface OccurrenceRowProps {
   occurrence: OccurrenceV2
@@ -478,6 +480,8 @@ export interface TaskDefinitionInspectorProps {
   onScheduleUpdate?: (input: TaskScheduleEditInput) => Promise<unknown>
   busy?: boolean
   commandError?: string
+  executionRecordsOpen?: boolean
+  onExecutionRecordsChange?: (open: boolean) => void
 }
 
 export interface TaskDefinitionEditInput {
@@ -512,7 +516,12 @@ export function TaskDefinitionInspector({
   onScheduleUpdate,
   busy = false,
   commandError,
+  executionRecordsOpen,
+  onExecutionRecordsChange,
 }: TaskDefinitionInspectorProps) {
+  const [expandedRecordsTaskID, setExpandedRecordsTaskID] = useState('')
+  const recordsOpen = executionRecordsOpen ?? expandedRecordsTaskID === task.id
+  const recordsID = `task-execution-records-${task.id}`
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description ?? '')
@@ -651,7 +660,7 @@ export function TaskDefinitionInspector({
     <DetailPanel label={`任务定义：${task.title}`} onClose={onClose}>
       <header className="td-inspector-header">
         <div>
-          <span>任务定义</span>
+          <span>任务详情</span>
           <h2>{task.title}</h2>
         </div>
         <button type="button" aria-label="关闭任务定义" onClick={onClose}>
@@ -779,7 +788,7 @@ export function TaskDefinitionInspector({
         />
         <dl className="td-field-list">
           <div>
-            <dt>生命周期</dt>
+            <dt>任务状态</dt>
             <dd>
               <TaskLifecycleStatusLabel status={task.lifecycle_status} />
             </dd>
@@ -810,6 +819,56 @@ export function TaskDefinitionInspector({
             </div>
           ) : null}
         </dl>
+        <div className="td-execution-records">
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full justify-between"
+            aria-expanded={recordsOpen}
+            aria-controls={recordsID}
+            onClick={() => {
+              setExpandedRecordsTaskID(recordsOpen ? '' : task.id)
+              onExecutionRecordsChange?.(!recordsOpen)
+            }}
+          >
+            <span>执行记录（{occurrences.length}）</span>
+            <ChevronDown
+              aria-hidden="true"
+              data-icon="inline-end"
+              className={recordsOpen ? 'rotate-180' : undefined}
+            />
+          </Button>
+          {!recordsOpen ? <p>展开查看每次执行的进度</p> : null}
+          <div id={recordsID} hidden={!recordsOpen}>
+            {recordsOpen ? (
+              occurrences.length > 0 ? (
+                <ul>
+                  {occurrences.map((occurrence, index) => (
+                    <li key={occurrence.id}>
+                      <div>
+                        <strong>
+                          {occurrences.length === 1
+                            ? '本次执行'
+                            : `第 ${index + 1} 次执行`}
+                        </strong>
+                        <time>
+                          {formatOccurrenceSchedule(occurrence) === '无日期'
+                            ? '未安排日期'
+                            : formatOccurrenceSchedule(occurrence)}
+                        </time>
+                      </div>
+                      <ExecutionStatusLabel
+                        status={occurrence.execution_status}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>暂无执行记录。</p>
+              )
+            ) : null}
+          </div>
+        </div>
         <TaskCompletionGate task={task} />
         <Link
           className="td-linked-note-link"
@@ -1000,21 +1059,6 @@ export function TaskDefinitionInspector({
             <p>{nextOccurrenceSummary(occurrences)}</p>
           </div>
         )}
-        <div className="td-inspector-note">
-          <strong>最近执行</strong>
-          {occurrences.length > 0 ? (
-            <ul>
-              {occurrences.slice(0, 3).map((occurrence) => (
-                <li key={occurrence.id}>
-                  {formatOccurrenceSchedule(occurrence)} ·{' '}
-                  {executionStatusLabel(occurrence.execution_status)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>发布后会在这里显示执行实例。</p>
-          )}
-        </div>
         <TaskRetentionActions
           taskTitle={task.title}
           archived={task.lifecycle_status === 'archived'}
@@ -1157,11 +1201,13 @@ export function ExecutionStatusLabel({
 
 export function TaskLifecycleStatusLabel({
   status,
+  ariaLabel,
 }: {
   status: TaskLifecycleStatus
+  ariaLabel?: string
 }) {
   return (
-    <span className={`td-status td-lifecycle-${status}`}>
+    <span className={`td-status td-lifecycle-${status}`} aria-label={ariaLabel}>
       {taskLifecycleLabel(status)}
     </span>
   )

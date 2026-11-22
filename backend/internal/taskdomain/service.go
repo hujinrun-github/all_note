@@ -67,6 +67,7 @@ type CreateTaskRequest struct {
 	WorkspaceID          string
 	ExpectedRuntimeEpoch int64
 	Snapshot             TaskAggregateSnapshot
+	KeepDraft            bool // Explicit draft saves bypass the project's default lifecycle.
 	CommandID            string
 	ActorID              string
 	At                   time.Time
@@ -241,13 +242,31 @@ func (service *TaskService) CreateTask(ctx context.Context, request CreateTaskRe
 		if tx == nil || tx.TaskDomainWriter() == nil {
 			return ErrInvalidTaskCommand
 		}
-		if err := tx.TaskDomainWriter().CreateTaskAggregate(ctx, request.Snapshot); err != nil {
+		reader, ok := tx.(ProjectReader)
+		if !ok {
+			return ErrInvalidTaskCommand
+		}
+		project, err := reader.GetProject(ctx, request.Snapshot.Task.ProjectID)
+		if err != nil {
+			return err
+		}
+		if project.Project.WorkspaceID != request.WorkspaceID || project.Project.ID != request.Snapshot.Task.ProjectID || project.Revision < 1 {
+			return ErrInvalidTaskCommand
+		}
+		// Resolve the initial lifecycle under the same workspace fence as the
+		// insert, so a concurrent project change cannot leave a new draft in an
+		// active project. Execution progress remains independent.
+		snapshot := request.Snapshot
+		if !request.KeepDraft && project.Project.Status == ProjectStatusActive && snapshot.Task.LifecycleStatus == TaskLifecycleDraft {
+			snapshot.Task.LifecycleStatus = TaskLifecycleActive
+		}
+		if err := tx.TaskDomainWriter().CreateTaskAggregate(ctx, snapshot); err != nil {
 			return err
 		}
 		result = newTaskCommandResult(
-			request.Snapshot.Task.Revision,
-			request.Snapshot.Schedule.Revision,
-			request.Snapshot.Task.LifecycleStatus,
+			snapshot.Task.Revision,
+			snapshot.Schedule.Revision,
+			snapshot.Task.LifecycleStatus,
 			map[string]int64{},
 			nil,
 			TaskCommandCreate,
