@@ -23,6 +23,7 @@ vi.mock('../api/notes')
 const createTask = vi.fn()
 const activateProject = vi.fn()
 const completeProject = vi.fn()
+const completeOccurrence = vi.fn()
 const cancelTask = vi.fn()
 const publishTask = vi.fn()
 const updateTask = vi.fn()
@@ -61,6 +62,10 @@ describe('Project detail v2', () => {
       mutateAsync: completeProject,
       isPending: false,
     } as unknown as ReturnType<typeof taskHooks.useCompleteProjectMutation>)
+    vi.mocked(taskHooks.useCompleteOccurrenceMutation).mockReturnValue({
+      mutateAsync: completeOccurrence,
+      isPending: false,
+    } as unknown as ReturnType<typeof taskHooks.useCompleteOccurrenceMutation>)
     vi.mocked(taskHooks.useUpdateProjectMutation).mockReturnValue({
       mutateAsync: updateProject,
       isPending: false,
@@ -175,6 +180,87 @@ describe('Project detail v2', () => {
     )
     expect(records).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByLabelText('执行状态：未开始')).toBeVisible()
+  })
+
+  it('completes an unscheduled task using the task, schedule, and occurrence revisions', async () => {
+    renderDetail('/projects/project-1?task_id=task-1')
+
+    await userEvent.click(screen.getByRole('button', { name: '完成任务' }))
+
+    expect(completeOccurrence).toHaveBeenCalledWith({
+      projectID: 'project-1',
+      taskID: 'task-1',
+      occurrenceID: 'occurrence-1',
+      expectedRevisions: {
+        expected_task_revision: 4,
+        expected_schedule_revision: 2,
+        expected_occurrence_revisions: { 'occurrence-1': 5 },
+      },
+    })
+  })
+
+  it('keeps task completion disabled while required items are unfinished', async () => {
+    vi.mocked(taskHooks.useTaskDefinitions).mockReturnValue({
+      data: [
+        {
+          ...taskDefinition,
+          completion_requirements: [
+            { id: 'review', kind: 'check', title: '核对答案', completed: false },
+          ],
+        },
+      ],
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useTaskDefinitions>)
+    renderDetail('/projects/project-1?task_id=task-1')
+
+    const complete = screen.getByRole('button', { name: '完成任务' })
+    expect(complete).toBeDisabled()
+    expect(complete).toHaveAttribute('title', '还需完成 1 个必选项')
+    await userEvent.click(complete)
+    expect(completeOccurrence).not.toHaveBeenCalled()
+  })
+
+  it('completes only the selected execution of a recurring task', async () => {
+    vi.mocked(taskHooks.useOccurrences).mockReturnValue({
+      data: [
+        { ...openOccurrence, recurring: true, planned_date: '2026-10-15' },
+        {
+          ...openOccurrence,
+          id: 'occurrence-2',
+          recurring: true,
+          planned_date: '2026-10-16',
+          task_revision: 3,
+          revision: 7,
+        },
+        {
+          ...openOccurrence,
+          id: 'occurrence-3',
+          recurring: true,
+          planned_date: '2026-10-17',
+          execution_status: 'done',
+        },
+      ],
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useOccurrences>)
+    renderDetail('/projects/project-1?task_id=task-1')
+    const user = userEvent.setup()
+
+    expect(screen.queryByRole('button', { name: '完成任务' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '执行记录（3）' }))
+    expect(screen.getByRole('button', { name: '完成第 1 次执行' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '完成第 3 次执行' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '完成第 2 次执行' }))
+
+    expect(completeOccurrence).toHaveBeenCalledExactlyOnceWith({
+      projectID: 'project-1',
+      taskID: 'task-1',
+      occurrenceID: 'occurrence-2',
+      expectedRevisions: {
+        expected_task_revision: 4,
+        expected_schedule_revision: 2,
+        expected_occurrence_revisions: { 'occurrence-2': 7 },
+      },
+    })
   })
 
   it('restores expanded execution records from a deep link', () => {

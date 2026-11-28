@@ -72,6 +72,7 @@ import {
   collectOccurrencesByTask,
   type OccurrenceCollectionData,
 } from '../utils/occurrenceCollections'
+import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
 import { useUIStore } from '../stores/ui'
 
 type TaskTab =
@@ -358,22 +359,6 @@ export default function TaskOccurrenceWorkspace() {
       else next.set(key, value)
     })
     setSearchParams(next)
-  }
-
-  function occurrenceCommandVariables(task: TaskV2, occurrence: OccurrenceV2) {
-    return {
-      projectID: occurrence.project_id ?? task.project_id,
-      taskID: task.id,
-      occurrenceID: occurrence.id,
-      expectedRevisions: {
-        expected_task_revision: occurrence.task_revision ?? task.revision,
-        expected_schedule_revision:
-          occurrence.schedule_revision ?? task.schedule_revision,
-        expected_occurrence_revisions: {
-          [occurrence.id]: occurrence.revision,
-        },
-      },
-    }
   }
 
   function taskCommandVariables(task: TaskV2) {
