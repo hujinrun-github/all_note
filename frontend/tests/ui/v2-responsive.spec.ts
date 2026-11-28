@@ -1184,6 +1184,66 @@ test('project tasks show one main status and reveal execution records on demand'
   expect(errors).toEqual([])
 })
 
+test('project task completion can be retried and refreshes task status and progress', async ({
+  page,
+  isMobile,
+}, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const completeURL = '**/api/task-occurrences/occurrence-1/complete'
+  await page.route(
+    completeURL,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: 'unavailable', message: 'try again' } },
+      }),
+    { times: 1 }
+  )
+  await page.goto('/projects/personal')
+  await expect(page).toHaveTitle('FlowSpace')
+  await expect(page.getByRole('heading', { name: '个人事务' })).toBeVisible()
+  const tasks = page.getByRole('list', { name: '项目任务', exact: true })
+  const status = tasks.getByLabel(`${title}任务状态`)
+  await expect(status).toHaveText('进行中')
+  await expect(page.getByLabel('项目进度 2/8', { exact: true })).toBeVisible()
+
+  await tasks.getByRole('heading', { name: title }).click()
+  const panel = page.getByRole(isMobile ? 'dialog' : 'complementary', {
+    name: `任务定义：${title}`,
+  })
+  const complete = panel.getByRole('button', { name: '完成任务', exact: true })
+  await expect(complete).toBeEnabled()
+  await expectNoPageOverflow(page)
+  await page.screenshot({ path: info.outputPath('project-task-complete.png') })
+  await complete.click()
+  await expect(panel.getByRole('alert')).toHaveText('完成任务失败，请稍后重试。')
+  await expect(complete).toBeEnabled()
+
+  const response = page.waitForResponse(completeURL)
+  await complete.click()
+  const result = await response
+  expect(result.ok()).toBe(true)
+  expect(result.request().postDataJSON()).toEqual({
+    expected_task_revision: 1,
+    expected_schedule_revision: 1,
+    expected_occurrence_revisions: { 'occurrence-1': 1 },
+  })
+  await expect(complete).toHaveCount(0)
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  await panel.getByRole('button', { name: '执行记录（1）' }).click()
+  await expect(panel.getByLabel('执行状态：已完成')).toBeVisible()
+  await panel.getByRole('button', { name: '关闭任务定义' }).click()
+  await expect(status).toHaveText('已完成')
+  await expect(page.getByLabel('项目进度 3/8', { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('project-task-completed.png') })
+
+  await page.reload()
+  await expect(status).toHaveText('已完成')
+  await expect(page.getByLabel('项目进度 3/8', { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('desktop pages keep navigation and content usable at laptop and wide widths', async ({
   page,
   isMobile,

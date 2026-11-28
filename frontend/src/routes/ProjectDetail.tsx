@@ -48,6 +48,7 @@ import {
   useArchiveProjectMutation,
   useArchiveTaskMutation,
   useCancelTaskMutation,
+  useCompleteOccurrenceMutation,
   useCompleteProjectMutation,
   useCreateTaskMutation,
   useDeleteProjectMutation,
@@ -63,6 +64,7 @@ import {
   useUpdateProjectMutation,
   useUpdateTaskDefinitionMutation,
 } from '../hooks/useTaskDomain'
+import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
 
 const terminalStatuses = new Set(['done', 'skipped', 'cancelled'])
 
@@ -154,6 +156,7 @@ export default function ProjectDetail() {
   )
   const createTask = useCreateTaskMutation()
   const activateProject = useActivateProjectMutation()
+  const completeOccurrence = useCompleteOccurrenceMutation()
   const completeProject = useCompleteProjectMutation()
   const updateProject = useUpdateProjectMutation()
   const archiveProject = useArchiveProjectMutation()
@@ -254,6 +257,7 @@ export default function ProjectDetail() {
     occurrencesQuery.isError
   const commandBusy = [
     updateTask,
+    completeOccurrence,
     publishTask,
     pauseTask,
     resumeTask,
@@ -997,6 +1001,18 @@ export default function ProjectDetail() {
                 }
                 onClose={() =>
                   updateSearchParams({ task_id: null, execution_records: null })
+                }
+                onCompleteOccurrence={
+                  !completionDataUnavailable
+                    ? (occurrence) =>
+                        completeOccurrence.mutateAsync(
+                          occurrenceCommandVariables(
+                            selectedTask,
+                            occurrence,
+                            'task'
+                          )
+                        )
+                    : undefined
                 }
                 onUpdate={(input) =>
                   updateTask.mutateAsync({

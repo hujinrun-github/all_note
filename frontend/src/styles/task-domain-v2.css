@@ -846,6 +846,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.td-command-grid.has-completion {
+  grid-template-columns: minmax(max-content, 1.3fr) repeat(2, minmax(0, 1fr));
+}
+
 .td-command-grid.is-one {
   grid-template-columns: 1fr;
 }

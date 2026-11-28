@@ -14,11 +14,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 
-import {
-  getTaskDefinition,
-  type OccurrenceV2,
-  type TaskV2,
-} from '../api/taskDomain'
+import { getTaskDefinition, type OccurrenceV2 } from '../api/taskDomain'
 import {
   createWorkspaceQueryParams,
   type WorkspaceOccurrence,
@@ -59,6 +55,7 @@ import {
   collectOccurrencesByTask,
   type OccurrenceCollectionData,
 } from '../utils/occurrenceCollections'
+import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
 import { ScheduleCreateDialog } from '../components/taskDomain/ScheduleCreateDialog'
 import {
   useBlockOccurrenceMutation,
@@ -199,26 +196,6 @@ export default function DashboardV2() {
     setSearchParams(next, { replace })
   }
 
-  function expectedRevisions(task: TaskV2, occurrence: OccurrenceV2) {
-    return {
-      expected_task_revision: occurrence.task_revision ?? task.revision,
-      expected_schedule_revision:
-        occurrence.schedule_revision ?? task.schedule_revision,
-      expected_occurrence_revisions: {
-        [occurrence.id]: occurrence.revision,
-      },
-    }
-  }
-
-  function commandVariables(task: TaskV2, occurrence: OccurrenceV2) {
-    return {
-      projectID: occurrence.project_id ?? task.project_id,
-      taskID: task.id,
-      occurrenceID: occurrence.id,
-      expectedRevisions: expectedRevisions(task, occurrence),
-    }
-  }
-
   function projectName(occurrence: OccurrenceV2) {
     return (
       (occurrence as Partial<WorkspaceOccurrence>).project_name ??
@@ -242,7 +219,9 @@ export default function DashboardV2() {
       return
     }
     setCompletionNotice('')
-    await completeOccurrence.mutateAsync(commandVariables(task, occurrence))
+    await completeOccurrence.mutateAsync(
+      occurrenceCommandVariables(task, occurrence)
+    )
   }
 
   function renderOccurrence(occurrence: OccurrenceV2) {
@@ -551,7 +530,10 @@ export default function DashboardV2() {
                     selectedTask
                       ? () =>
                           startOccurrence.mutateAsync(
-                            commandVariables(selectedTask, selectedOccurrence)
+                            occurrenceCommandVariables(
+                              selectedTask,
+                              selectedOccurrence
+                            )
                           )
                       : undefined
                   }
@@ -559,7 +541,10 @@ export default function DashboardV2() {
                     selectedTask
                       ? () =>
                           completeOccurrence.mutateAsync(
-                            commandVariables(selectedTask, selectedOccurrence)
+                            occurrenceCommandVariables(
+                              selectedTask,
+                              selectedOccurrence
+                            )
                           )
                       : undefined
                   }
@@ -567,7 +552,10 @@ export default function DashboardV2() {
                     selectedTask
                       ? () =>
                           reopenOccurrence.mutateAsync(
-                            commandVariables(selectedTask, selectedOccurrence)
+                            occurrenceCommandVariables(
+                              selectedTask,
+                              selectedOccurrence
+                            )
                           )
                       : undefined
                   }
@@ -575,7 +563,7 @@ export default function DashboardV2() {
                     selectedTask
                       ? (reason, nextAction) =>
                           blockOccurrence.mutateAsync({
-                            ...commandVariables(
+                            ...occurrenceCommandVariables(
                               selectedTask,
                               selectedOccurrence
                             ),
@@ -588,7 +576,10 @@ export default function DashboardV2() {
                     selectedTask
                       ? () =>
                           unblockOccurrence.mutateAsync(
-                            commandVariables(selectedTask, selectedOccurrence)
+                            occurrenceCommandVariables(
+                              selectedTask,
+                              selectedOccurrence
+                            )
                           )
                       : undefined
                   }
