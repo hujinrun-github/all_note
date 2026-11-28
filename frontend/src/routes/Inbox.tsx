@@ -16,7 +16,7 @@ import {
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import type { ExecutionStatus, OccurrenceV2, TaskV2 } from '../api/taskDomain'
+import type { ExecutionStatus, OccurrenceV2 } from '../api/taskDomain'
 import { TaskDomainRevisionConflictError } from '../api/taskDomain'
 import {
   ExecutionStatusLabel,
@@ -33,6 +33,7 @@ import {
 } from '../hooks/useTaskDomain'
 import { useTaskInbox } from '../hooks/useTaskInbox'
 import { useUIStore } from '../stores/ui'
+import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
 
 type InboxFilter = 'all' | 'open' | 'active' | 'blocked'
 
@@ -417,20 +418,4 @@ function scheduleLabel(occurrence: OccurrenceV2) {
   }
   if (occurrence.planned_date) return occurrence.planned_date
   return '无日期'
-}
-
-function occurrenceCommandVariables(task: TaskV2, occurrence: OccurrenceV2) {
-  return {
-    projectID: occurrence.project_id ?? task.project_id,
-    taskID: task.id,
-    occurrenceID: occurrence.id,
-    expectedRevisions: {
-      expected_task_revision: occurrence.task_revision ?? task.revision,
-      expected_schedule_revision:
-        occurrence.schedule_revision ?? task.schedule_revision,
-      expected_occurrence_revisions: {
-        [occurrence.id]: occurrence.revision,
-      },
-    },
-  }
 }
