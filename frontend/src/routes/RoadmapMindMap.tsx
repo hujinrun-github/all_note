@@ -69,6 +69,7 @@ import {
   useUnblockOccurrenceMutation,
   useUpdateTaskDefinitionMutation,
 } from '../hooks/useTaskDomain'
+import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
 
 type MindMapNode = RoadmapRootFlowNode | RoadmapTaskFlowNode
 type StatusFilter = 'all' | 'open' | 'active' | 'done' | 'blocked'
@@ -136,22 +137,6 @@ function preferredOccurrence(occurrences: OccurrenceV2[]) {
         occurrence.execution_status === 'open'
     ) ?? occurrences[0]
   )
-}
-
-function occurrenceCommandVariables(task: TaskV2, occurrence: OccurrenceV2) {
-  return {
-    projectID: occurrence.project_id ?? task.project_id,
-    taskID: task.id,
-    occurrenceID: occurrence.id,
-    expectedRevisions: {
-      expected_task_revision: occurrence.task_revision ?? task.revision,
-      expected_schedule_revision:
-        occurrence.schedule_revision ?? task.schedule_revision,
-      expected_occurrence_revisions: {
-        [occurrence.id]: occurrence.revision,
-      },
-    },
-  }
 }
 
 function buildFlow(

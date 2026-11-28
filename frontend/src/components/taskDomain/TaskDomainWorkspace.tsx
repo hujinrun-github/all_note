@@ -469,6 +469,7 @@ export interface TaskDefinitionInspectorProps {
   project?: ProjectV2
   occurrences: OccurrenceV2[]
   onClose: () => void
+  onCompleteOccurrence?: (occurrence: OccurrenceV2) => Promise<unknown>
   onPublish?: () => Promise<unknown> | void
   onPause?: () => Promise<unknown> | void
   onResume?: () => Promise<unknown> | void
@@ -505,6 +506,7 @@ export function TaskDefinitionInspector({
   project,
   occurrences,
   onClose,
+  onCompleteOccurrence,
   onPublish,
   onPause,
   onResume,
@@ -522,6 +524,24 @@ export function TaskDefinitionInspector({
   const [expandedRecordsTaskID, setExpandedRecordsTaskID] = useState('')
   const recordsOpen = executionRecordsOpen ?? expandedRecordsTaskID === task.id
   const recordsID = `task-execution-records-${task.id}`
+  const [completionError, setCompletionError] = useState('')
+  const submittingCompletion = useRef(false)
+  const remainingRequirements = taskCompletionProgress(task).remaining
+  const completeOccurrence =
+    task.lifecycle_status === 'active' ? onCompleteOccurrence : undefined
+  const nextCompletion = completeOccurrence
+    ? nextOpenOccurrence(occurrences)
+    : undefined
+  const completeInRecords =
+    occurrences.length > 1 ||
+    occurrences.some(
+      ({ recurring, recurrence_type }) =>
+        recurring || (recurrence_type && recurrence_type !== 'none')
+    )
+  const completionHint =
+    remainingRequirements > 0
+      ? `还需完成 ${remainingRequirements} 个必选项`
+      : undefined
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description ?? '')
@@ -543,6 +563,39 @@ export function TaskDefinitionInspector({
   const [scheduleDuration, setScheduleDuration] = useState(30)
   const [scheduleTimezone, setScheduleTimezone] = useState('UTC')
   const [scheduleError, setScheduleError] = useState('')
+
+  async function finishOccurrence(occurrence: OccurrenceV2) {
+    if (
+      !completeOccurrence ||
+      busy ||
+      remainingRequirements > 0 ||
+      submittingCompletion.current ||
+      !isOpenOccurrence(occurrence)
+    )
+      return
+    submittingCompletion.current = true
+    setCompletionError('')
+    try {
+      await completeOccurrence(occurrence)
+    } catch (caught) {
+      setCompletionError(
+        caught instanceof TaskDomainRevisionConflictError
+          ? '任务已在其他窗口更新，请刷新后重试。'
+          : caught instanceof TaskDomainAPIError &&
+              caught.code === 'task_requirements_incomplete'
+            ? '请完成所有必选项后再试。'
+            : '完成任务失败，请稍后重试。'
+      )
+    } finally {
+      submittingCompletion.current = false
+    }
+  }
+
+  const completionAlert = completionError ? (
+    <div className="td-inline-error" role="alert">
+      {completionError}
+    </div>
+  ) : null
 
   function beginEditing() {
     setTitle(task.title)
@@ -779,6 +832,24 @@ export function TaskDefinitionInspector({
         )}
         <TaskLifecycleActions
           status={task.lifecycle_status}
+          completionAction={
+            nextCompletion && !completeInRecords ? (
+              <button
+                type="button"
+                className="is-success"
+                disabled={busy || remainingRequirements > 0}
+                title={completionHint}
+                onClick={() => void finishOccurrence(nextCompletion)}
+              >
+                {remainingRequirements > 0 ? (
+                  <LockKeyhole aria-hidden="true" />
+                ) : (
+                  <Check aria-hidden="true" />
+                )}
+                完成任务
+              </button>
+            ) : null
+          }
           onPublish={onPublish}
           onPause={onPause}
           onResume={onResume}
@@ -786,6 +857,7 @@ export function TaskDefinitionInspector({
           onRestore={onRestore}
           busy={busy}
         />
+        {!completeInRecords ? completionAlert : null}
         <dl className="td-field-list">
           <div>
             <dt>任务状态</dt>
@@ -838,7 +910,14 @@ export function TaskDefinitionInspector({
               className={recordsOpen ? 'rotate-180' : undefined}
             />
           </Button>
-          {!recordsOpen ? <p>展开查看每次执行的进度</p> : null}
+          {completeInRecords ? completionAlert : null}
+          {!recordsOpen ? (
+            <p>
+              {completeInRecords && nextCompletion
+                ? '展开后可完成指定的执行记录'
+                : '展开查看每次执行的进度'}
+            </p>
+          ) : null}
           <div id={recordsID} hidden={!recordsOpen}>
             {recordsOpen ? (
               occurrences.length > 0 ? (
@@ -860,6 +939,21 @@ export function TaskDefinitionInspector({
                       <ExecutionStatusLabel
                         status={occurrence.execution_status}
                       />
+                      {completeInRecords &&
+                      completeOccurrence &&
+                      isOpenOccurrence(occurrence) ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`完成第 ${index + 1} 次执行`}
+                          disabled={busy || remainingRequirements > 0}
+                          title={completionHint}
+                          onClick={() => void finishOccurrence(occurrence)}
+                        >
+                          完成本次
+                        </Button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -1082,6 +1176,7 @@ function validAttachmentURL(value: string) {
 
 function TaskLifecycleActions({
   status,
+  completionAction,
   onPublish,
   onPause,
   onResume,
@@ -1090,6 +1185,7 @@ function TaskLifecycleActions({
   busy,
 }: {
   status: TaskLifecycleStatus
+  completionAction?: ReactNode
   onPublish?: () => Promise<unknown> | void
   onPause?: () => Promise<unknown> | void
   onResume?: () => Promise<unknown> | void
@@ -1160,7 +1256,10 @@ function TaskLifecycleActions({
   }
   if (status === 'completed' || status === 'archived') return null
   return (
-    <div className="td-command-grid is-two">
+    <div
+      className={`td-command-grid ${completionAction ? 'has-completion' : 'is-two'}`}
+    >
+      {completionAction}
       <button
         type="button"
         disabled={!onPause || busy}
@@ -1335,11 +1434,14 @@ function nextOccurrenceSummary(occurrences: OccurrenceV2[]) {
 }
 
 function nextOpenOccurrence(occurrences: OccurrenceV2[]) {
-  return occurrences.find(
-    (occurrence) =>
-      occurrence.execution_status !== 'done' &&
-      occurrence.execution_status !== 'skipped' &&
-      occurrence.execution_status !== 'cancelled'
+  return occurrences.find(isOpenOccurrence)
+}
+
+function isOpenOccurrence({ execution_status }: OccurrenceV2) {
+  return (
+    execution_status === 'open' ||
+    execution_status === 'active' ||
+    execution_status === 'blocked'
   )
 }
 
