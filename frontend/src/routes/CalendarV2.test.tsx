@@ -211,6 +211,47 @@ describe('CalendarV2', () => {
 
   afterEach(() => vi.useRealTimers())
 
+  it('browses the mini calendar independently and jumps to the selected week', async () => {
+    renderCalendar()
+    const user = userEvent.setup()
+    const mini = screen.getByRole('region', { name: '迷你月历' })
+    await user.click(
+      within(mini).getByRole('button', { name: '迷你月历下个月' })
+    )
+    expect(
+      screen.getByRole('button', { name: /编辑日程：设计评审/ })
+    ).toBeVisible()
+    await user.click(
+      within(mini).getByRole('button', { name: '定位到2026-08-06' })
+    )
+    expect(useCalendarEntries).toHaveBeenLastCalledWith(
+      expect.objectContaining({ from: '2026-08-03', to: '2026-08-10' })
+    )
+    expect(
+      screen.getByRole('button', { name: '定位到2026-08-06' })
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('uses the display timezone for a timed agenda entry without a planned date', async () => {
+    vi.mocked(useCalendarEntries).mockReturnValue({
+      data: [
+        {
+          ...entries[1],
+          planned_date: undefined,
+          planned_start_at: '2026-07-22T17:30:00Z',
+        },
+      ],
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+    } as ReturnType<typeof useCalendarEntries>)
+    renderCalendar()
+    await userEvent.setup().click(screen.getByRole('button', { name: '清单' }))
+    expect(
+      screen.getByRole('button', { name: '编辑日程：设计评审' })
+    ).toHaveTextContent('01:30')
+  })
+
   it('renders date occurrences in the all-day lane, time blocks in the grid, and hides unscheduled work', () => {
     renderCalendar()
 

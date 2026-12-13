@@ -1,577 +1,898 @@
-.personal-workspace-page {
-  --workspace-glass: rgb(255 255 255 / 45%);
-  --workspace-glass-line: rgb(255 255 255 / 88%);
-  padding-bottom: 24px;
+/* Project directory */
+.project-directory {
+  --thumb: clamp(65px, 7.25vw, 112px);
+  background: var(--paper);
+  border-right: 1px solid #f0e9df;
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(32px, 3.9vw, 68px) 0.55vw 26px 1.3vw;
+  scrollbar-width: thin;
 }
-
-.personal-workspace-page > header {
-  padding-block: 28px 24px;
+.directory-toggle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 6px;
+  left: 1.6vw;
+  width: 36px;
+  height: 36px;
+  color: #687188;
+  border-radius: 8px;
 }
-
-.personal-workspace-page > header h1 {
-  font-size: clamp(28px, 2.7vw, 36px);
-  letter-spacing: -0.04em;
+.directory-toggle svg {
+  width: 19px;
 }
-
-.workspace-shortcuts {
+.directory-toggle:hover,
+.directory-links a:hover,
+.directory-projects header a:hover {
+  color: var(--primary);
+  background: var(--accent);
+}
+.directory-projects header,
+.directory-projects header > a,
+.directory-links a,
+.workspace-project-link,
+.workspace-project-copy small {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 22px 20px;
-  margin-bottom: 18px;
-  border: 1px solid var(--workspace-glass-line);
-  border-radius: 18px;
-  background: rgb(255 255 255 / 24%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%);
 }
-
-.workspace-shortcuts-title {
-  display: flex;
-  align-items: center;
-  gap: 13px;
+.directory-projects header {
+  justify-content: space-between;
+  margin: 0 1.1vw 2vw;
+}
+.directory-projects header h2,
+.folio-today h2,
+.folio-notes h2,
+.workspace-panel-header h2 {
+  font: 800 clamp(24px, 2.55vw, 41px)/1.24 var(--display);
+  letter-spacing: 0.015em;
+}
+.directory-projects header > a {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--secondary-foreground);
+  border-radius: 8px;
+}
+.directory-projects header svg,
+.directory-links svg {
+  width: clamp(21px, 1.9vw, 29px);
+  height: auto;
+  stroke-width: 1.55;
+}
+.workspace-project-list,
+.workspace-note-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.workspace-project-list li + li {
+  margin-top: 0.45vw;
+}
+.workspace-project-link {
+  position: relative;
+  padding: 1.2vw 0.8vw 1.2vw 1.6vw;
+  gap: 1.45vw;
+  border-radius: 12px;
+}
+.workspace-project-link:hover,
+.workspace-note-list a:hover,
+.folio-notes a:hover {
+  background: #f0f2f880;
+}
+.workspace-project-link[aria-current] {
+  background: var(--accent);
+}
+.workspace-project-link[aria-current]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12%;
+  bottom: 12%;
+  width: 5px;
+  background: var(--primary);
+  border-radius: 0 4px 4px 0;
+}
+.workspace-project-list
+  li
+  + li:not(:has([aria-current]))
+  .workspace-project-link::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--thumb) + 3vw);
+  right: 8px;
+  bottom: -0.22vw;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-project-list li:last-child .workspace-project-link::after {
+  display: none;
+}
+.project-image {
+  display: block;
+  width: var(--thumb, 48px);
+  aspect-ratio: 1;
   flex: none;
+  background-size: cover;
+  background-position: center;
+  border-radius: 9px;
+}
+[data-motif='arch'] {
+  --motif: url('../assets/projects/arch.webp');
+}
+[data-motif='leaf'] {
+  --motif: url('../assets/projects/leaf.webp');
+}
+[data-motif='learning'] {
+  --motif: url('../assets/projects/learning.webp');
+}
+.project-image {
+  background-image: var(--motif);
+}
+.workspace-project-copy {
+  min-width: 0;
+}
+.workspace-project-copy strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 800 clamp(19px, 1.85vw, 29px)/1.32 var(--display);
+}
+.workspace-project-copy small {
+  gap: 0.55em;
+  margin-top: 0.46em;
+  color: var(--secondary-foreground);
+  font-size: clamp(14px, 1.36vw, 21px);
+  line-height: 1.4;
+}
+.workspace-project-copy small svg {
+  width: 1.1em;
+  height: 1.1em;
+  stroke-width: 1.6;
+}
+.directory-links {
+  margin: clamp(24px, 3.8vw, 64px) 0.56vw 0;
+  padding-top: 1.55vw;
+  border-top: 1px solid #e4ded6;
+}
+.directory-links a {
+  font-size: clamp(16px, 1.45vw, 22px);
+  gap: 0.65em;
+  padding: 0.73em 0.45em;
+  border-radius: 10px;
+}
+.directory-links svg {
+  margin-right: 0.55em;
+  color: var(--secondary-foreground);
+}
+.directory-links span {
+  background: #edecef;
+  padding: 0 0.6em;
+  border-radius: 8px;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+/* Full-width cover and content rhythm */
+.workspace-shell.with-directory .planning-page {
+  width: 100%;
+  padding: 0 var(--folio-pad);
+}
+.folio-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  background: var(--paper) url('../assets/projects/mountain.webp') center
+    center / cover no-repeat;
+  margin-inline: calc(-1 * var(--folio-pad));
+  padding: 24px calc(var(--folio-pad) + 0.75vw);
+  min-height: clamp(180px, 15.9vw, 315px);
+}
+.folio-cover:is([data-motif='arch'], [data-motif='leaf']) {
+  background-image:
+    linear-gradient(90deg, var(--paper) 42%, transparent 76%), var(--motif);
+  background-position:
+    center,
+    right center;
+  background-size:
+    cover,
+    60% auto;
+}
+.workspace-shell.with-directory .folio-cover h1 {
+  margin: 0;
+  font: 800 var(--folio-title)/1.28 var(--display);
+  letter-spacing: 0.012em;
+  max-width: 62%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-shadow: 0 2px 16px #fff;
+}
+.folio-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  color: #46546c;
+  font-size: clamp(16px, 1.48vw, 23px);
+}
+.folio-progress svg {
+  width: 1.08em;
+  height: 1.08em;
+  stroke-width: 1.65;
+}
+.folio-progress-track {
+  width: 72px;
+  height: 5px;
+  background: var(--input);
+  border-radius: 5px;
+}
+.folio-progress-track i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+}
+.workspace-shell.with-directory
+  .planning-page
+  :is(.planning-agenda, .workspace-overview-panel),
+.workspace-shell.with-directory .td-project-detail-v3 > [data-slot='card'] {
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  gap: 0;
+  padding: 0;
+  overflow: visible;
+}
+.folio-tab-bar,
+.folio-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.folio-tab-bar {
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+}
+.folio-tab-bar .planning-tab-scroll {
+  padding-block: 0;
+  border: 0;
+}
+.folio-tab-bar .planning-tabs {
+  gap: clamp(5px, 1vw, 16px);
+  border-radius: 0;
+}
+.folio-tab-bar .planning-tabs [data-slot='tabs-trigger'] {
+  border: 0;
+  border-radius: 0;
+  min-height: 55px;
+  color: #37445d;
   font-size: 16px;
 }
-
-.workspace-shortcuts-title::before {
-  content: '';
-  width: 4px;
-  height: 22px;
-  border-radius: 3px;
-  background: var(--primary);
+.folio-tab-bar .planning-tabs [data-slot='tabs-trigger'][data-state='active'] {
+  color: var(--primary);
+  background: transparent;
+  box-shadow: inset 0 -3px var(--primary);
+}
+.with-directory .planning-tab-scroll {
+  padding-inline: 0;
+}
+.td-project-detail-v3 .planning-tabs {
+  gap: clamp(7px, 1.8vw, 32px);
+}
+.td-project-detail-v3 .planning-tabs [data-slot='tabs-trigger'] {
+  font-size: clamp(16px, 1.48vw, 23px);
+  min-height: clamp(62px, 5.55vw, 86px);
+  padding-inline: clamp(6px, 0.8vw, 12px);
+}
+.folio-tab-actions {
+  flex: none;
+  gap: 8px;
+}
+.folio-tab-actions > [data-slot='button'] {
+  height: clamp(44px, 3.18vw, 52px);
+  font-size: clamp(16px, 1.35vw, 21px);
+  padding: 0 1em;
+  border-radius: 9px;
+}
+.folio-tab-actions > [data-slot='button'] svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.folio-tab-actions .td-project-actions > button {
+  height: 44px;
+  width: 40px;
+  background: transparent;
+  border: 0;
+  color: var(--muted-foreground);
+}
+.workspace-shell .td-project-detail-v3 .td-project-content {
+  padding-block: clamp(24px, 2.22vw, 36px) 10px;
+}
+.folio-today header,
+.folio-notes header {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5vw;
+  margin: 0 0.32vw 1vw;
+}
+.folio-today h2 {
+  font-size: clamp(30px, 2.85vw, 45px);
+}
+.folio-today time,
+.folio-notes time {
+  color: var(--muted-foreground);
+  font-size: clamp(15px, 1.45vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.folio-today p,
+.folio-notes p {
+  padding: 16px 6px;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.folio-today [role='alert'],
+.folio-notes [role='alert'] {
+  color: var(--destructive);
+}
+.workspace-shell .planning-page .folio-today .td-occurrence-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 0 clamp(14px, 2.28vw, 34px);
+  align-items: center;
+  min-height: clamp(58px, 4.62vw, 75px);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 7px 1.5vw 7px 0;
+  margin: 0;
+  border-radius: 0;
+}
+.folio-today .td-occurrence-row .td-completion-control {
+  width: 44px;
+  height: 44px;
+  grid-area: 1/1;
+  color: #38455e;
+}
+.folio-today .td-completion-control svg {
+  width: clamp(24px, 2.05vw, 32px);
+  height: auto;
+  stroke-width: 1.4;
+}
+.folio-today .td-occurrence-row .td-occurrence-copy {
+  grid-area: 1/2;
+  min-width: 0;
+}
+.folio-today .td-occurrence-copy strong {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font:
+    500 clamp(17px, 1.6vw, 25px)/1.4 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+}
+.folio-today .td-occurrence-copy strong svg {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.16em;
+  margin-left: 1em;
+  color: var(--muted-foreground);
+  stroke-width: 1.5;
+}
+.folio-today .td-occurrence-row .td-occurrence-schedule {
+  grid-area: 1/3;
+  text-align: right;
+  font-size: clamp(15px, 1.4vw, 22px);
+  margin: 0;
+}
+.folio-today .td-occurrence-row .td-status {
+  grid-area: 2/2;
+  justify-self: start;
+}
+.folio-notes {
+  margin: clamp(32px, 3.15vw, 52px) 0;
+}
+.folio-notes header {
+  justify-content: space-between;
+  margin-bottom: 0.6vw;
+}
+.folio-notes header button {
+  color: var(--primary);
+}
+.folio-notes h2,
+.workspace-panel-header h2 {
+  font-size: clamp(24px, 2.22vw, 36px);
+}
+.folio-notes a {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(12px, 2vw, 30px);
+  row-gap: 3px;
+  padding: 1.18vw 0.32vw 1.18vw 0;
+  border-bottom: 1px solid var(--border);
+}
+.folio-notes a svg {
+  justify-self: center;
+  align-self: start;
+  grid-row: 1/3;
+  width: clamp(23px, 2vw, 30px);
+  height: auto;
+  margin-top: 6px;
+  stroke-width: 1.55;
+  color: var(--secondary-foreground);
+}
+.folio-notes a strong {
+  font-size: clamp(17px, 1.5vw, 23px);
+  font-weight: 500;
+}
+.folio-notes a span,
+.folio-notes a time {
+  color: var(--muted-foreground);
+  font-size: clamp(14px, 1.26vw, 19px);
+}
+.folio-notes a span {
+  grid-column: 2/-1;
+}
+.folio-notes a :is(strong, span),
+.workspace-note-list strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folio-project-footer,
+.workspace-home-footer,
+.workspace-home-footer div,
+.workspace-home-footer a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.folio-project-footer,
+.workspace-home-footer {
+  justify-content: space-between;
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.folio-project-footer .td-back-link {
+  margin: 0;
+}
+/* The home page keeps the cross-project agenda and quick actions. */
+.personal-workspace-page .folio-cover > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0;
+}
+.workspace-shell.with-directory .personal-workspace-page .folio-cover h1 {
+  max-width: 100%;
+}
+.personal-workspace-page .folio-cover time {
+  color: var(--secondary-foreground);
+  font-weight: 500;
+  font-size: 16px;
+}
+.personal-workspace-page .workspace-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 8px;
+}
+.workspace-shell .workspace-metrics [data-slot='card'] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.workspace-shell .workspace-metrics .planning-metric {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  display: flex;
+  gap: 6px;
+  border-radius: 9px;
+  color: var(--foreground);
+  background: #fff9;
+  border: 1px solid #d6cfc466;
+}
+.workspace-shell
+  .workspace-metrics
+  .planning-metric:is([aria-pressed='true'], :hover) {
+  background: var(--accent);
+  border-color: var(--input);
+  color: var(--primary);
+}
+.workspace-metrics .planning-metric > span {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-metrics .planning-metric strong {
+  font-size: 18px;
 }
 
 .workspace-shortcuts-links {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  min-width: 0;
-  flex: 1;
-}
-
-.workspace-shortcuts-links > a {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-  padding: 7px 16px;
-  border-left: 1px solid rgb(84 111 185 / 15%);
-  border-radius: 0 8px 8px 0;
-  text-decoration: none;
-  color: var(--foreground);
-  transition: background 150ms;
-}
-
-.workspace-shortcuts-links > a:hover {
-  background: rgb(255 255 255 / 55%);
-}
-
-.workspace-shortcuts-links > a > svg {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  margin-top: 1px;
-  stroke-width: 1.7;
-  color: var(--primary);
-}
-
-.workspace-shortcuts-links > a > span {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.workspace-shortcuts-links strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.workspace-shortcuts-links strong svg {
-  width: 13px;
-  height: 13px;
-  color: var(--muted-foreground);
-}
-
-.workspace-shortcuts-links small {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-
-.personal-workspace-page [data-slot='card'] {
-  border-color: var(--workspace-glass-line);
-  border-radius: 17px;
-  background: var(--workspace-glass);
-  box-shadow:
-    0 3px 16px rgb(59 83 146 / 2%),
-    inset 0 1px 0 rgb(255 255 255 / 35%);
-}
-
-.personal-workspace-page .planning-metric {
-  min-height: 92px;
-  padding: 16px 20px;
-  gap: 16px;
-}
-
-.personal-workspace-page .planning-metric[aria-pressed='true'] {
-  background: rgb(255 255 255 / 12%);
-}
-
-.personal-workspace-page .planning-metric-icon {
-  width: 48px;
-  height: 48px;
-  border: 1px solid rgb(255 255 255 / 80%);
-  border-radius: 15px;
-  background: rgb(255 255 255 / 35%);
-  color: var(--secondary-foreground);
-}
-
-.personal-workspace-page .planning-metric strong {
-  color: var(--primary);
-  font-size: 34px;
-}
-
-.personal-workspace-page .planning-metric-arrow {
-  width: 16px;
-  height: 16px;
-  align-self: center;
-}
-
-.personal-workspace-page .planning-dashboard {
-  gap: 18px;
-}
-
-.workspace-overview {
-  display: grid;
-  min-width: 0;
-  gap: 18px;
-  align-content: start;
-}
-
-.workspace-overview-panel[data-slot='card'] {
-  gap: 0;
-  padding-block: 0 16px;
-}
-
-.workspace-panel-header[data-slot='card-header'] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 18px 12px;
-}
-
-.workspace-panel-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.5;
-}
-
-.workspace-panel-header h2 svg {
-  width: 20px;
-  height: 20px;
-  color: var(--secondary-foreground);
-  stroke-width: 1.7;
-}
-
-.workspace-panel-header [data-slot='button'] {
-  color: var(--muted-foreground);
-  font-size: 12px;
   gap: 5px;
-  padding-inline: 5px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
 }
-
-.workspace-panel-content[data-slot='card-content'] {
-  padding-inline: 14px;
-}
-
-.workspace-project-list,
-.workspace-note-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.workspace-project-link,
+.workspace-shortcuts-links a,
 .workspace-note-list a {
   display: flex;
   align-items: center;
-  min-width: 0;
-  min-height: 62px;
   gap: 10px;
-  padding: 12px 13px;
-  border: 1px solid rgb(255 255 255 / 65%);
-  border-radius: 11px;
-  background: rgb(255 255 255 / 35%);
-  color: var(--foreground);
-  text-decoration: none;
+  padding: 10px 0;
 }
-
-.workspace-project-link:hover,
-.workspace-note-list a:hover {
-  background: rgb(255 255 255 / 80%);
-  border-color: var(--input);
+.workspace-shortcuts-links a {
+  justify-content: center;
+  border-radius: 8px;
+  font-size: clamp(14px, 1.15vw, 18px);
 }
-
-.workspace-project-icon {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 30px;
-  flex: none;
+.workspace-shortcuts-links strong {
+  font-weight: 500;
+}
+.workspace-shortcuts-links a:hover {
   color: var(--primary);
+  background: var(--accent);
 }
-
-.workspace-project-icon[data-kind='learning'] {
-  color: #7d52bd;
-}
-
-.workspace-project-icon > svg {
-  width: 19px;
-  height: 19px;
-}
-
-.workspace-project-copy,
-.workspace-note-list a > span {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.workspace-project-copy > strong,
-.workspace-note-list strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.workspace-project-copy > small,
-.workspace-note-list small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
-
-.workspace-project-progress {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  width: 66px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-project-progress progress {
-  width: 100%;
-  height: 5px;
-  border: none;
-  border-radius: 8px;
-  overflow: hidden;
-  appearance: none;
-  background: var(--secondary);
-  color: var(--primary);
-}
-
-.workspace-project-progress progress::-webkit-progress-bar {
-  border-radius: 8px;
-  background: var(--secondary);
-}
-
-.workspace-project-progress progress::-webkit-progress-value {
-  border-radius: 8px;
-  background: var(--primary);
-}
-
-.workspace-project-progress progress::-moz-progress-bar {
-  border-radius: 8px;
-  background: var(--primary);
-}
-
-.workspace-project-link > svg:last-child,
-.workspace-note-list a > svg:last-child {
-  width: 14px;
-  height: 14px;
-  flex: none;
+.workspace-shortcuts-links svg,
+.workspace-note-list svg,
+.workspace-home-footer a svg {
+  width: 1.25em;
   color: var(--muted-foreground);
 }
-
-.workspace-note-list a > svg:first-child {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  color: var(--muted-foreground);
-  stroke-width: 1.6;
+.workspace-panel-header h2 svg {
+  display: none;
 }
-
-.workspace-overview-empty[data-slot='empty'] {
-  min-height: 168px;
-  gap: 12px;
-  padding: 12px 8px;
+.personal-workspace-page .planning-dashboard {
+  display: block;
 }
-
-.personal-workspace-page .planning-tabs [data-slot='tabs-trigger'] {
-  min-height: 32px;
-  border: 1px solid rgb(255 255 255 / 60%);
-  background: rgb(255 255 255 / 28%);
-  padding-inline: 12px;
-  font-size: 12px;
-}
-
-.personal-workspace-page .planning-tabs [data-state='active'] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.personal-workspace-page
-  .planning-tabs
-  [data-state='active']
-  [data-slot='badge'] {
-  background: rgb(255 255 255 / 20%);
-  color: var(--primary-foreground);
-}
-
-.personal-workspace-page .planning-tab-scroll {
-  padding-top: 0;
-  padding-bottom: 12px;
-  border: 0;
-}
-
-.workspace-shell .personal-workspace-page .td-list-canvas {
-  padding-top: 0;
-  padding-bottom: 16px;
-}
-
-.workspace-shell .personal-workspace-page .td-occurrence-row {
-  min-height: 58px;
-  border-color: rgb(255 255 255 / 55%);
-  background: rgb(255 255 255 / 50%);
-}
-
-.workspace-shell .personal-workspace-page .td-occurrence-copy > strong {
-  font-size: 14px;
-  font-weight: 550;
-}
-
-.workspace-shell .personal-workspace-page .td-section-heading {
-  padding: 10px 6px;
-}
-
-.workspace-shell .personal-workspace-page .td-section-heading strong {
-  font-size: 12px;
-}
-
-.personal-workspace-page .td-occurrence-meta {
-  font-size: 11px;
-}
-
-.workspace-home-footer {
+.personal-workspace-page .workspace-panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 24px;
-  padding: 8px 4px;
-  color: var(--muted-foreground);
-  font-size: 12px;
+  padding: 26px 0 12px;
+  border: 0;
 }
-
-.workspace-home-footer > div,
-.workspace-home-footer a {
+.personal-workspace-page .planning-agenda .planning-workspace {
+  min-height: 0;
+}
+.personal-workspace-page .planning-agenda .td-list-canvas {
+  padding-inline: 0;
+}
+.workspace-overview .workspace-panel-content {
+  padding: 0 0 24px;
+}
+.workspace-note-list a {
+  padding: 18px 6px;
+  gap: 20px;
+  font-size: clamp(16px, 1.35vw, 21px);
+  border-top: 1px solid var(--border);
+}
+.workspace-note-list a span {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
 }
-
-.workspace-home-footer > div {
-  gap: 18px;
+.workspace-note-list small {
+  font-size: 14px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
 }
-.workspace-home-footer a {
-  min-height: 32px;
-  text-decoration: none;
+.workspace-overview-empty {
+  margin-block: 12px;
+  border: 1px dashed var(--input);
 }
-.workspace-home-footer a:hover {
-  color: var(--primary);
+.agenda-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.workspace-home-footer svg {
-  width: 14px;
-  height: 14px;
+.agenda-actions button {
+  min-height: 44px;
 }
-
-.personal-workspace-page a:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
+.workspace-shell.with-directory
+  .personal-workspace-page
+  .planning-agenda
+  .td-occurrence-copy
+  strong,
+.workspace-shell.with-directory
+  .personal-workspace-page
+  .td-occurrence-group
+  strong {
+  font-size: clamp(16px, 1.22vw, 19px);
 }
-
-@media (min-width: 1060px) {
-  .personal-workspace-page .planning-dashboard {
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-  }
+.workspace-shell.with-directory
+  .personal-workspace-page
+  .planning-agenda
+  .td-occurrence-meta {
+  font-size: 14px;
 }
-
-@media (min-width: 1350px) {
-  .workspace-project-progress {
-    width: 110px;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
+@media (min-width: 821px) and (max-width: 1180px) {
+  .td-project-detail-v3 .planning-tabs {
+    gap: 6px;
   }
-  .workspace-project-progress progress {
-    width: 72px;
-    flex: none;
-    height: 6px;
+  .td-project-detail-v3 .planning-tabs [data-slot='tabs-trigger'] {
+    padding-inline: 7px;
   }
-  .workspace-project-progress small {
-    min-width: 30px;
-    text-align: right;
-    font-size: 12px;
-  }
-}
-
-@media (min-width: 821px) and (max-width: 1250px) {
-  .workspace-shortcuts {
-    gap: 12px;
-    padding-inline: 14px;
-  }
-  .workspace-shortcuts-title {
-    font-size: 14px;
-    gap: 8px;
-  }
-  .workspace-shortcuts-links > a {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-  .workspace-shortcuts-links small {
-    display: none;
-  }
-}
-
-@media (max-width: 1059px) and (min-width: 821px) {
-  .workspace-shortcuts {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 16px;
-  }
-  .workspace-shortcuts-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .workspace-shortcuts-links > a {
-    padding: 10px;
-    border: 0;
-    border-radius: 8px;
-  }
-  .workspace-shortcuts-links small {
-    display: block;
-  }
-  .workspace-overview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 820px) {
-  .personal-workspace-page > header {
-    padding-block: 16px 20px;
-  }
-  .personal-workspace-page > header h1 {
-    font-size: 28px;
-  }
-  .workspace-shortcuts {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 16px 12px;
-  }
-  .workspace-shortcuts-title {
-    font-size: 14px;
-    gap: 9px;
-  }
-  .workspace-shortcuts-title::before {
-    height: 17px;
-    width: 3px;
-  }
-  .workspace-shortcuts-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .workspace-shortcuts-links > a {
-    min-height: 66px;
-    border: 1px solid rgb(255 255 255 / 70%);
-    border-radius: 10px;
-    padding: 12px 8px;
-    gap: 9px;
-    background: rgb(255 255 255 / 25%);
-  }
-  .workspace-shortcuts-links > a > svg {
-    width: 19px;
-    height: 19px;
-  }
-  .workspace-shortcuts-links strong {
-    font-size: 12px;
+  .workspace-shortcuts-links a {
     gap: 5px;
   }
-  .workspace-shortcuts-links small {
-    font-size: 10px;
+  .personal-workspace-page .folio-cover > header {
+    flex-direction: column;
   }
-  .personal-workspace-page .planning-metric {
-    min-height: 106px;
-    padding: 12px 10px;
+  .agenda-actions button {
+    padding-inline: 10px;
+  }
+  .td-project-detail-v3 .td-project-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
+  .project-directory {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 0 0 12px;
+    overflow: auto;
+    scrollbar-width: none;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    --thumb: 30px;
+  }
+  .directory-toggle,
+  .directory-links,
+  .workspace-project-copy :is(small, .workspace-project-progress) {
+    display: none;
+  }
+  .directory-projects,
+  .directory-projects header,
+  .workspace-project-list {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    margin: 0;
+  }
+  .directory-projects {
+    padding: 5px 12px 5px 0;
+  }
+  .directory-projects header {
+    gap: 0;
+  }
+  .directory-projects header h2 {
+    font-size: 17px;
+  }
+  .directory-projects header > a {
+    width: 38px;
+  }
+  .workspace-project-list li + li {
+    margin: 0;
+  }
+  .workspace-project-link {
+    padding: 6px 9px;
+    gap: 7px;
+    min-height: 44px;
+    border-radius: 8px;
+  }
+  .workspace-project-link .project-image {
+    border-radius: 6px;
+  }
+  .workspace-project-link[aria-current]::before,
+  .workspace-project-list li .workspace-project-link::after {
+    display: none;
+  }
+  .workspace-project-copy strong {
+    font:
+      500 15px/1.5 -apple-system,
+      BlinkMacSystemFont,
+      system-ui,
+      sans-serif;
+    max-width: 9em;
+    white-space: nowrap;
+    display: block;
+    text-overflow: ellipsis;
+  }
+  .workspace-project-link[aria-current] strong {
+    color: var(--primary);
+  }
+  .project-directory .workspace-overview-empty {
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .project-directory .workspace-overview-empty [data-slot='empty-header'] {
+    display: none;
+  }
+  .workspace-shell.planning-theme .td-project-detail-v3 > .folio-cover,
+  .personal-workspace-page .folio-cover {
+    min-height: 128px;
+    padding: 18px var(--folio-pad);
+    gap: 5px;
+    background-position: center, center;
+  }
+  .workspace-shell.planning-theme
+    .td-project-detail-v3
+    > .folio-cover:is([data-motif='arch'], [data-motif='leaf']) {
+    background-position:
+      center,
+      right center;
+  }
+  .workspace-shell.planning-theme
+    .folio-cover:not(:is([data-motif='arch'], [data-motif='leaf'])) {
+    background-image:
+      linear-gradient(90deg, #fcf4e9 0%, #fcf4e9df 32%, transparent 63%),
+      url('../assets/projects/mountain.webp');
+    background-position:
+      center,
+      78% center;
+  }
+  .folio-cover .folio-progress {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .folio-cover .folio-progress-track {
+    width: 38px;
+  }
+  .folio-tab-bar,
+  .folio-tab-actions {
+    gap: 3px;
+  }
+  .folio-tab-actions > [data-slot='button'] {
+    font-size: 14px;
+    padding-inline: 9px;
+    gap: 2px;
+  }
+  .folio-tab-actions .td-project-actions > button {
+    width: 36px;
+  }
+  .folio-tab-actions .td-project-actions-menu {
+    right: -70px;
+  }
+  .td-project-detail-v3 .planning-tabs {
+    gap: 4px;
+  }
+  .td-project-detail-v3 .planning-tabs [data-slot='tabs-trigger'] {
+    padding-inline: 8px;
+    min-height: 60px;
+    font-size: 16px;
+  }
+  .folio-today header,
+  .folio-notes header {
+    margin: 0 0 10px;
+    gap: 12px;
+  }
+  .workspace-shell .planning-page .folio-today .td-occurrence-row {
+    gap: 4px;
+    padding: 5px 0;
+  }
+  .folio-today .td-occurrence-copy strong svg {
+    margin-left: 6px;
+  }
+  .folio-notes a {
+    grid-template-columns: 32px minmax(0, 1fr);
+    padding: 12px 0;
+  }
+  .folio-notes a svg {
+    grid-row: 1/4;
+  }
+  .folio-notes a time {
+    grid-column: 2;
+    grid-row: 3;
+    font-size: 12px;
+  }
+  .folio-project-footer .td-page-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .folio-project-footer .td-page-actions > * {
+    flex: auto;
+  }
+  .personal-workspace-page .folio-cover > header {
     gap: 8px;
   }
-  .personal-workspace-page .planning-metric-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
+  .personal-workspace-page .folio-cover > header > div {
+    gap: 6px;
   }
-  .personal-workspace-page .planning-metric strong {
-    font-size: 26px;
+  .personal-workspace-page .folio-cover time {
+    display: block;
+    font-size: 13px;
   }
-  .workspace-panel-header[data-slot='card-header'] {
-    padding-inline: 14px;
+  .personal-workspace-page .workspace-panel-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 16px;
   }
-  .workspace-panel-header h2 {
-    font-size: 15px;
+  .personal-workspace-page .agenda-actions {
+    display: contents;
   }
-  .workspace-panel-header [data-slot='button'] {
-    min-height: 44px;
+  .personal-workspace-page .agenda-actions a {
+    order: -1;
+    margin-left: auto;
   }
-  .personal-workspace-page .planning-tabs [data-slot='tabs-trigger'] {
-    min-height: 44px;
+  .personal-workspace-page .agenda-actions button {
+    flex: auto;
+    padding: 0 8px;
+    font-size: 14px;
   }
-  .workspace-home-footer {
+  .personal-workspace-page .planning-agenda .workspace-panel-header {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .personal-workspace-page
+    .planning-agenda
+    .workspace-panel-header
+    [data-slot='card-title'] {
+    grid-column: span 2;
+    order: -2;
+  }
+  .personal-workspace-page .folio-cover .workspace-metrics {
+    display: grid;
+    gap: 5px;
+  }
+  .personal-workspace-page .planning-metric > span {
     flex-direction: column;
-    gap: 2px;
-    margin-top: 16px;
+    gap: 3px;
+  }
+  .personal-workspace-page .workspace-metrics .planning-metric {
+    padding: 6px;
+    justify-content: center;
+    width: 100%;
+  }
+  .personal-workspace-page .workspace-metrics .planning-metric > span {
+    align-items: center;
+    text-align: center;
+    width: 100%;
+  }
+  .workspace-shortcuts-links {
+    grid-template-columns: 1.2fr repeat(3, 1fr);
+  }
+  .workspace-shortcuts-links a {
+    white-space: nowrap;
+    flex-direction: column;
+    gap: 4px;
+    font-size: clamp(13px, 4vw, 14px);
+    padding: 5px 0;
+  }
+  .workspace-note-list a span {
+    display: block;
+  }
+  .workspace-note-list small {
+    font-size: 13px;
+  }
+  .workspace-home-footer div {
+    gap: 10px;
   }
   .workspace-home-footer a {
-    min-height: 44px;
+    gap: 6px;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workspace-shortcuts-links > a {
-    transition: none;
+.project-kind-label {
+  padding-left: 16px;
+}
+.folio-project-footer > div:first-child {
+  display: flex;
+  align-items: center;
+}
+@media (min-width: 821px) {
+  .workspace-shell.with-directory .td-project-detail-v3 {
+    padding-right: 2.1vw;
+  }
+  .td-project-detail-v3 .folio-cover {
+    margin-right: -2.1vw;
   }
 }

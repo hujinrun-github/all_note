@@ -19,10 +19,12 @@ export function ScheduleCreateDialog({
   projects,
   onClose,
   initialSchedule,
+  initialProjectID = '',
   timezone,
 }: {
   projects: ProjectV2[]
   onClose: () => void
+  initialProjectID?: string
   initialSchedule?: Partial<TaskScheduleDraft>
   timezone?: string
 }) {
@@ -36,7 +38,7 @@ export function ScheduleCreateDialog({
     ...initialSchedule,
   }))
   const [priority, setPriority] = useState(0)
-  const [selectedProjectID, setSelectedProjectID] = useState('')
+  const [selectedProjectID, setSelectedProjectID] = useState(initialProjectID)
   const [error, setError] = useState('')
 
   const availableProjects = projects.filter(
@@ -136,9 +138,7 @@ export function ScheduleCreateDialog({
                 </option>
               ))}
             </select>
-            <small>
-              默认优先选择系统 Personal 项目；也可以归入其他可用项目。
-            </small>
+            <small>日程将显示在所选项目的日历中。</small>
           </div>
 
           <div className="schedule-create-date-row">

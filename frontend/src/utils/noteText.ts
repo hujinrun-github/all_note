@@ -29,7 +29,10 @@ const BLOCK_SELECTOR = [
   'section',
 ].join(',')
 
-export function markdownToPlainText(value: string) {
+export function markdownToPlainText(
+  value: string,
+  { preserveBreaks = false } = {}
+) {
   if (!value.trim()) return ''
 
   const sourceWithoutRubyReadings = value.replace(AOZORA_RUBY_PATTERN, '$1')
@@ -45,11 +48,17 @@ export function markdownToPlainText(value: string) {
     image.replaceWith(parsed.createTextNode(image.getAttribute('alt') ?? ''))
   })
   parsed.body.querySelectorAll('br').forEach((lineBreak) => {
-    lineBreak.replaceWith(parsed.createTextNode(' '))
+    lineBreak.replaceWith(parsed.createTextNode(preserveBreaks ? '\n' : ' '))
   })
   parsed.body.querySelectorAll(BLOCK_SELECTOR).forEach((block) => {
-    block.append(parsed.createTextNode(' '))
+    block.append(parsed.createTextNode(preserveBreaks ? '\n' : ' '))
   })
 
-  return (parsed.body.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const text = parsed.body.textContent ?? ''
+  if (preserveBreaks)
+    return text
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  return text.replace(/\s+/g, ' ').trim()
 }
