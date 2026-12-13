@@ -1225,7 +1225,7 @@ test('project list opens project details and primary controls show their panels'
 
   await page.getByRole('button', { name: '打开添加任务' }).click()
   await expect(page.getByRole('textbox', { name: '任务标题' })).toBeFocused()
-  await page.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('textbox', { name: '任务标题' })).toHaveCount(0)
 
   await page.getByRole('button', { name: '项目操作' }).click()
@@ -1748,4 +1748,342 @@ test('changes the weekly meeting time and schedules an existing undated task on 
   await expect(pending).toHaveCount(0)
   await scheduled.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('calendar-p1.png') })
+})
+
+function collectProjectErrors(
+  page: Page,
+  device: string,
+  expectConflict = false
+) {
+  const issues: string[] = []
+  page.on('pageerror', (error) => issues.push(error.message))
+  page.on('console', (msg) => {
+    if (
+      ['warning', 'error'].includes(msg.type()) &&
+      !(expectConflict && /Failed to load resource.*409/.test(msg.text())) &&
+      // WebKit ignores the Chromium-only keyboard resize hint in index.html.
+      !(
+        device === 'iphone' &&
+        msg.text() ===
+          'Viewport argument key "interactive-widget" not recognized and ignored.'
+      )
+    )
+      issues.push(msg.text())
+  })
+  return issues
+}
+
+test('project batch selection previews changes and retries only the conflicting task', async ({
+  page,
+}, info) => {
+  const issues = collectProjectErrors(page, info.project.name, true)
+  const rows = [
+    { ...task },
+    { ...task, id: 'weekly', title: '每周整理读书笔记', priority: 0 },
+    { ...task, id: 'report', title: '补充项目复盘材料', priority: 2 },
+    {
+      ...task,
+      id: 'finished',
+      title: '确认本周会议纪要',
+      lifecycle_status: 'completed',
+    },
+  ]
+  const writes: unknown[] = []
+  await page.route('**/api/task-occurrences?**', async (route) => {
+    if (
+      new URL(route.request().url()).searchParams.get('project_id') !==
+      'personal'
+    )
+      return route.fallback()
+    return route.fulfill({
+      json: {
+        data: {
+          occurrences: rows.map((row, index) => ({
+            ...occurrence,
+            id: 'instance-' + index,
+            task_id: row.id,
+            title: row.title,
+            recurring: index === 1,
+            planned_date: '2026-10-03',
+            execution_status: index === 3 ? 'done' : 'open',
+          })),
+        },
+      },
+    })
+  })
+  await page.route('**/api/tasks**', async (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (
+      url.pathname === '/api/tasks' &&
+      url.searchParams.get('project_id') === 'personal'
+    )
+      return route.fulfill({ json: { data: { tasks: rows } } })
+    if (req.method() === 'GET') return route.fallback()
+    const row = rows.find((entry) => url.pathname === '/api/tasks/' + entry.id)!
+    const body = req.postDataJSON()
+    writes.push([row.id, req.method(), body])
+    row.revision++
+    if (row.id === 'weekly' && row.revision === 2)
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: 'revision_conflict' } },
+      })
+    row.priority = body.priority
+    return route.fulfill({ json: { data: { task: row } } })
+  })
+  await page.goto('/projects/personal')
+  await expect(page).toHaveURL(/\/projects\/personal$/)
+  await expect(page).toHaveTitle(/FlowSpace/)
+  await expect(
+    page.getByRole('heading', { name: '个人事务', exact: true })
+  ).toBeVisible()
+  const list = page.getByRole('list', { name: '项目任务', exact: true })
+  const enter = list.getByRole('button', { name: '批量操作', exact: true })
+  const all = list.getByRole('checkbox', { name: '全选' })
+  const more = list.getByRole('combobox', { name: '更多批量操作' })
+  const modal = page.getByRole('dialog')
+  await enter.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    animations: 'disabled',
+    scale: 'css',
+    path: info.outputPath('batch-start.png'),
+  })
+  await enter.click()
+  await expect(
+    list.getByRole('button', { name: '完成', exact: true })
+  ).toBeDisabled()
+  await list.getByRole('heading', { name: title }).click()
+  await expect(all).toHaveJSProperty('indeterminate', true)
+  await all.check()
+  await expect(list.getByText('已选 4 项')).toBeVisible()
+  await list.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(modal.getByText('可处理 2 项，跳过 2 项')).toBeVisible()
+  await expect(modal.getByText(/跳过 · 请在执行记录中逐次完成/)).toBeVisible()
+  await page.screenshot({
+    animations: 'disabled',
+    scale: 'css',
+    path: info.outputPath('batch-complete.png'),
+  })
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(0)
+  await more.selectOption('delete')
+  await expect(
+    modal.getByRole('button', { name: '确认永久删除' })
+  ).toBeDisabled()
+  await modal.getByRole('checkbox').check()
+  await expect(
+    modal.getByRole('button', { name: '确认永久删除' })
+  ).toBeEnabled()
+  await modal.getByRole('button', { name: '返回' }).click()
+  await page.getByRole('tab', { name: /^任务/ }).click()
+  await expect(enter).toBeVisible()
+  await enter.click()
+  await list.getByRole('button', { name: '仅选未完成' }).click()
+  await expect(list.getByText('已选 3 项')).toBeVisible()
+  await expect(
+    list.getByRole('button', { name: '完成', exact: true })
+  ).toBeEnabled()
+  await expect(
+    list.getByRole('checkbox', { name: '选择确认本周会议纪要' })
+  ).not.toBeChecked()
+  if (info.project.name === 'desktop') {
+    const rows = list.getByRole('listitem')
+    await rows.last().hover()
+    await expect(rows.last()).toHaveCSS('box-shadow', 'none')
+    await expect(rows.first()).not.toHaveCSS('box-shadow', 'none')
+    const selectedColor = await rows
+      .first()
+      .evaluate((row) => getComputedStyle(row).backgroundColor)
+    await expect(rows.last()).not.toHaveCSS('background-color', selectedColor)
+  }
+  await expectNoPageOverflow(page)
+  await page.screenshot({
+    animations: 'disabled',
+    scale: 'css',
+    path: info.outputPath('batch-selection.png'),
+  })
+  await list.getByRole('button', { name: '移动' }).click()
+  const target = modal.getByRole('combobox', { name: '目标项目' })
+  await expect(target.getByRole('option')).toHaveCount(2)
+  await target.selectOption('learning')
+  await expect(modal.getByText('可处理 3 项，跳过 0 项')).toBeVisible()
+  await modal.getByRole('button', { name: '返回' }).click()
+  await list.getByRole('button', { name: '优先级' }).click()
+  await modal.getByRole('combobox', { name: '优先级' }).selectOption('2')
+  await expect(modal.getByText('可处理 2 项，跳过 1 项')).toBeVisible()
+  await page.screenshot({
+    animations: 'disabled',
+    scale: 'css',
+    path: info.outputPath('batch-priority.png'),
+  })
+  expect(writes).toEqual([])
+  const apply = modal.getByRole('button', { name: '确认修改优先级' })
+  await apply.click()
+  await expect(list.getByRole('alert')).toContainText(
+    '成功 1 项，跳过 1 项，失败 1 项'
+  )
+  await expect(list.getByRole('alert')).toContainText('任务有更新')
+  await expect(list.getByText('已选 1 项')).toBeVisible()
+  await expect(
+    list.getByRole('checkbox', { name: '选择每周整理读书笔记' })
+  ).toBeChecked()
+  await list.getByRole('button', { name: '重试失败项' }).click()
+  await expect(modal.getByRole('combobox')).toHaveValue('2')
+  await apply.click()
+  await expect(list.getByRole('status')).toContainText(
+    '批量修改优先级 · 成功 1 项'
+  )
+  const patch = {
+    expected_task_revision: 1,
+    expected_schedule_revision: 1,
+    priority: 2,
+  }
+  expect(writes).toEqual([
+    ['task-1', 'PATCH', patch],
+    ['weekly', 'PATCH', patch],
+    ['weekly', 'PATCH', { ...patch, expected_task_revision: 2 }],
+  ])
+  await expect(list.getByText('高优先级')).toHaveCount(3)
+  await expect(enter).toBeVisible()
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+  await expect(page.getByText('Unexpected Application Error!')).toHaveCount(0)
+  await expectNoPageOverflow(page)
+  expect(issues).toEqual([])
+})
+
+test('project batch completion refreshes progress and returns to single-task mode', async ({
+  page,
+}) => {
+  await page.goto('/projects/personal')
+  const list = page.getByRole('list', { name: '项目任务', exact: true })
+  const enter = list.getByRole('button', { name: '批量操作', exact: true })
+  await expect(page.getByLabel('项目进度 2/8', { exact: true })).toBeVisible()
+  await enter.click()
+  await list.getByRole('checkbox', { name: '选择' + title }).check()
+  await page.keyboard.press('Escape')
+  await expect(enter).toBeVisible()
+  await enter.click()
+  await list.getByRole('checkbox', { name: '全选' }).check()
+  await list.getByRole('button', { name: '完成', exact: true }).click()
+  await page.getByRole('button', { name: '确认完成', exact: true }).click()
+  await expect(list.getByRole('status')).toContainText('批量完成 · 成功 1 项')
+  await expect(list.getByLabel(title + '任务状态')).toHaveText('已完成')
+  await expect(page.getByLabel('项目进度 3/8', { exact: true })).toBeVisible()
+  await list.getByRole('button', { name: '关闭批量操作结果' }).click()
+  await expect(enter).toBeVisible()
+  await list.getByRole('heading', { name: title }).click()
+  await expect(page).toHaveURL(/task_id=task-1/)
+})
+
+test('project task status filter persists across tabs and scopes selection to visible tasks', async ({
+  page,
+}, info) => {
+  const rows = [
+    { ...task, title: '整理本周产品反馈' },
+    { ...task, id: 'review', title: '复核新版项目页布局' },
+    { ...task, id: 'plan', title: '起草下周计划', lifecycle_status: 'draft' },
+    {
+      ...task,
+      id: 'meeting',
+      title: '确认会议纪要',
+      lifecycle_status: 'completed',
+    },
+    {
+      ...task,
+      id: 'notes',
+      title: '更新项目文档',
+      lifecycle_status: 'completed',
+    },
+    {
+      ...task,
+      id: 'testing',
+      title: '安排下一轮测试',
+      lifecycle_status: 'paused',
+    },
+    {
+      ...task,
+      id: 'archive',
+      title: '整理旧版需求',
+      lifecycle_status: 'archived',
+    },
+    {
+      ...task,
+      id: 'cancelled',
+      title: '预订评审会议室',
+      lifecycle_status: 'cancelled',
+    },
+  ]
+  const errors = collectProjectErrors(page, info.project.name)
+  await page.route('**/api/tasks?**', async (route) => {
+    if (
+      new URL(route.request().url()).searchParams.get('project_id') !==
+      'personal'
+    )
+      return route.fallback()
+    return route.fulfill({ json: { data: { tasks: rows } } })
+  })
+  await page.goto('/projects/personal')
+  await expect(page).toHaveTitle('FlowSpace')
+  const list = page.getByRole('list', { name: '项目任务', exact: true })
+  const filters = list.getByRole('group', { name: '按任务状态筛选' })
+  const unfinished = filters.getByRole('button', { name: '未完成 4' })
+  await unfinished.click()
+  await expect(list.getByRole('listitem')).toHaveCount(4)
+  await expect(page.getByLabel('项目进度 2/8', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '任务', exact: true }).click()
+  await expect(page).toHaveURL(/task_status=unfinished/)
+  await page.reload()
+  await expect(unfinished).toHaveAttribute('aria-pressed', 'true')
+  await expect(list.getByRole('listitem')).toHaveCount(4)
+  await expectNoPageOverflow(page)
+  await page.screenshot({
+    path: info.outputPath('filter.png'),
+    animations: 'disabled',
+    scale: 'css',
+  })
+  const batch = list.getByRole('button', { name: '批量操作', exact: true })
+  await batch.click()
+  const all = list.getByRole('checkbox', { name: '全选' })
+  await all.check()
+  await expect(list.getByText('已选 4 项')).toBeVisible()
+  await filters.getByRole('button', { name: '已完成 2' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await batch.click()
+  await expect(list.getByText('已选 0 项')).toBeVisible()
+  await all.check()
+  await expect(list.getByText('已选 2 项')).toBeVisible()
+  await list.getByRole('button', { name: '优先级' }).click()
+  const review = page.getByRole('dialog')
+  await expect(review.getByRole('listitem')).toHaveCount(2)
+  await expect(review.getByText('确认会议纪要')).toBeVisible()
+  await expect(review.getByText('更新项目文档')).toBeVisible()
+  await review.getByRole('button', { name: '返回' }).click()
+  await filters.getByRole('button', { name: '全部 8' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(8)
+  await expect(page).not.toHaveURL(/task_status=/)
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('project task status filter updates after batch completion and offers a reset', async ({
+  page,
+}) => {
+  await page.goto('/projects/personal?section=tasks&task_status=active')
+  const list = page.getByRole('list', { name: '项目任务', exact: true })
+  await expect(list.getByRole('button', { name: '进行中 1' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await list.getByRole('button', { name: '批量操作', exact: true }).click()
+  await list.getByRole('checkbox', { name: '全选' }).check()
+  await list.getByRole('button', { name: '完成', exact: true }).click()
+  await page.getByRole('button', { name: '确认完成', exact: true }).click()
+  await expect(list.getByText('暂无“进行中”任务')).toBeVisible()
+  await expect(list.getByRole('button', { name: '已完成 1' })).toBeVisible()
+  await expect(list.getByRole('listitem')).toHaveCount(0)
+  await expect(list.getByText('项目还没有任务')).toHaveCount(0)
+  await list.getByRole('button', { name: '查看全部任务' }).click()
+  await expect(list.getByLabel(title + '任务状态')).toHaveText('已完成')
+  await expectNoPageOverflow(page)
 })
