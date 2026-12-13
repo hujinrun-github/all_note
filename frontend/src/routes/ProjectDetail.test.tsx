@@ -12,6 +12,7 @@ import * as notesApi from '../api/notes'
 import * as roadmapHooks from '../hooks/useRoadmapV2'
 import * as taskHooks from '../hooks/useTaskDomain'
 import * as workspaceHooks from '../hooks/useWorkspace'
+import { createWorkspaceQueryParams } from '../api/workspace'
 import type { ProjectSummary, ProjectWithSummary } from '../api/workspace'
 import ProjectDetail from './ProjectDetail'
 
@@ -148,6 +149,10 @@ describe('Project detail v2', () => {
     await user.type(screen.getByLabelText('任务标题'), '完成领域评审')
     await user.click(screen.getByRole('button', { name: '添加任务' }))
 
+    expect(screen.getByRole('tab', { name: '任务' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
     expect(createTask).toHaveBeenCalledWith(
       expect.objectContaining({
         project_id: 'project-1',
@@ -306,8 +311,8 @@ describe('Project detail v2', () => {
     })
     renderDetail()
 
-    const progress = screen.getByLabelText('项目进度 2/8，持续推进')
-    expect(progress).toHaveTextContent('已完成 2 / 8 · 持续推进')
+    const progress = screen.getByLabelText('项目进度 2/8，持续进行')
+    expect(progress).toHaveTextContent('持续进行')
     expect(progress.querySelector('i')).toBeNull()
   })
 
@@ -1101,6 +1106,117 @@ describe('Project detail v2', () => {
     expect(screen.getByLabelText('重复时长（分钟）')).toHaveValue(30)
   })
 
+  it('orders today’s project occurrences and applies the precise revision and completion gate', async () => {
+    const date = createWorkspaceQueryParams().date
+    const complete = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({})
+    vi.mocked(taskHooks.useCompleteOccurrenceMutation).mockReturnValue({
+      mutateAsync: complete,
+    } as unknown as ReturnType<typeof taskHooks.useCompleteOccurrenceMutation>)
+    vi.mocked(taskHooks.useTaskDefinitions).mockReturnValue({
+      data: [
+        taskDefinition,
+        {
+          ...taskDefinition,
+          id: 'locked',
+          completion_requirements: [
+            { id: 'gate', kind: 'check', title: '完成阅读', completed: false },
+          ],
+        },
+      ],
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useTaskDefinitions>)
+    const item = {
+      ...openOccurrence,
+      recurring: true,
+      planned_date: date,
+      task_revision: 7,
+      schedule_revision: 4,
+    }
+    vi.mocked(taskHooks.useOccurrences).mockReturnValue({
+      data: [
+        {
+          ...item,
+          id: 'late',
+          planned_start_at: date + 'T19:30:00',
+          title: '晚间练习',
+        },
+        { ...item, id: 'gone', execution_status: 'done', title: '已完成' },
+        {
+          ...item,
+          id: 'future',
+          planned_date: '2099-12-20',
+          title: '别的日期',
+        },
+        {
+          ...item,
+          id: 'early',
+          planned_start_at: date + 'T09:30:00',
+          title: '早读',
+        },
+        { ...item, id: 'locked', task_id: 'locked', title: '必读' },
+      ],
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useOccurrences>)
+    renderDetail()
+    const today = within(screen.getByRole('region', { name: '今天的任务' }))
+    const rows = today.getAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent('必读')
+    expect(today.getByRole('button', { name: '完成必读' })).toBeDisabled()
+    expect(rows[1]).toHaveTextContent('早读09:30')
+    expect(rows[2]).toHaveTextContent('晚间练习19:30')
+    const user = userEvent.setup()
+    const button = today.getByRole('button', { name: '完成早读' })
+    await user.click(button)
+    expect(await today.findByRole('alert')).toHaveTextContent('完成失败')
+    await user.click(button)
+    expect(complete).toHaveBeenLastCalledWith({
+      taskID: 'task-1',
+      projectID: 'project-1',
+      occurrenceID: 'early',
+      expectedRevisions: {
+        expected_task_revision: 7,
+        expected_schedule_revision: 4,
+        expected_occurrence_revisions: { early: 5 },
+      },
+    })
+    expect(today.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('limits overview note requests to two unique IDs and opens the complete linked list', async () => {
+    vi.mocked(taskHooks.useTaskDefinitions).mockReturnValue({
+      data: ['one', 'one', 'two', 'three'].map((task_note_id, i) => ({
+        ...taskDefinition,
+        id: 'task-' + i,
+        task_note_id,
+      })),
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useTaskDefinitions>)
+    vi.mocked(notesApi.getNote).mockImplementation(async (id) => ({
+      id,
+      title: '笔记 ' + id,
+      body: '**要点** ' + id,
+      folder_id: '',
+      tags: '[]',
+      projects: [],
+      created_at: 1,
+      updated_at: 2,
+    }))
+    renderDetail()
+    expect(await screen.findByText('要点 two')).toBeVisible()
+    expect(notesApi.getNote).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('笔记 three')).not.toBeInTheDocument()
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: /查看全部 3/ }))
+    expect(
+      await screen.findByRole('link', { name: /笔记 three/ })
+    ).toHaveAttribute('href', '/editor/three')
+  })
+
   it('lists notes linked through tasks in the project notes section', async () => {
     vi.mocked(taskHooks.useTaskDefinitions).mockReturnValue({
       data: [{ ...taskDefinition, task_note_id: 'note-1' }],
@@ -1119,7 +1235,8 @@ describe('Project detail v2', () => {
     renderDetail()
     const user = userEvent.setup()
 
-    expect(notesApi.getNote).not.toHaveBeenCalled()
+    expect(await screen.findByText('N2 复习记录')).toBeVisible()
+    expect(notesApi.getNote).toHaveBeenCalledTimes(1)
     await user.click(screen.getByRole('tab', { name: '笔记' }))
 
     expect(await screen.findByText('N2 复习记录')).toBeVisible()

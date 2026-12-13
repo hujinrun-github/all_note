@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   Repeat2,
+  RefreshCw,
   RotateCcw,
   Save,
   Send,
@@ -60,6 +61,8 @@ export interface OccurrenceRowProps {
   onSelect: () => void
   onComplete?: () => Promise<unknown> | void
   trailingAction?: ReactNode
+  groupedByDay?: boolean
+  projectToday?: boolean
   showDefinitionState?: boolean
 }
 
@@ -72,13 +75,25 @@ export function OccurrenceRow({
   onSelect,
   onComplete,
   trailingAction,
+  groupedByDay = false,
+  projectToday = false,
   showDefinitionState = false,
 }: OccurrenceRowProps) {
   const [completing, setCompleting] = useState(false)
   const [completionError, setCompletionError] = useState('')
   const submitting = useRef(false)
-  const title = occurrenceTitle(occurrence, task)
-  const schedule = formatOccurrenceSchedule(occurrence)
+  const title = projectToday
+    ? (occurrence.title ?? task?.title ?? '未命名任务')
+    : occurrenceTitle(occurrence, task)
+  const schedule = projectToday
+    ? occurrence.planned_start_at
+      ? new Date(occurrence.planned_start_at).toLocaleTimeString('zh-CN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+      : '全天'
+    : formatOccurrenceSchedule(occurrence, groupedByDay)
   const completionProgress = taskCompletionProgress(task)
   const canComplete =
     onComplete !== undefined &&
@@ -140,28 +155,38 @@ export function OccurrenceRow({
       </button>
 
       <div className="td-occurrence-copy">
-        <strong>{title}</strong>
-        <div className="td-occurrence-meta">
-          <span>
-            <Folder aria-hidden="true" />
-            {project?.name ?? projectName ?? '未命名项目'}
-          </span>
-          {occurrence.recurring ? (
-            <span>
-              <Repeat2 aria-hidden="true" />
-              重复
-            </span>
-          ) : null}
-          {showDefinitionState && task ? (
-            <span>定义：{taskLifecycleLabel(task.lifecycle_status)}</span>
-          ) : null}
-          {completionProgress.total > 0 ? (
-            <span>
-              <LockKeyhole aria-hidden="true" />
-              完成门槛 {completionProgress.completed}/{completionProgress.total}
-            </span>
-          ) : null}
-        </div>
+        <strong>
+          {title}
+          {projectToday && occurrence.recurring && (
+            <RefreshCw aria-label="重复" />
+          )}
+        </strong>
+        {(!projectToday || completionProgress.total > 0) && (
+          <div className="td-occurrence-meta">
+            {!projectToday && (
+              <span>
+                <Folder aria-hidden="true" />
+                {project?.name ?? projectName ?? '未命名项目'}
+              </span>
+            )}
+            {!projectToday && occurrence.recurring ? (
+              <span>
+                <Repeat2 aria-hidden="true" />
+                重复
+              </span>
+            ) : null}
+            {showDefinitionState && task ? (
+              <span>定义：{taskLifecycleLabel(task.lifecycle_status)}</span>
+            ) : null}
+            {completionProgress.total > 0 ? (
+              <span>
+                <LockKeyhole aria-hidden="true" />
+                完成门槛 {completionProgress.completed}/
+                {completionProgress.total}
+              </span>
+            ) : null}
+          </div>
+        )}
         {occurrence.execution_status === 'blocked' ? (
           <div className="td-blocked-reason">
             <AlertOctagon aria-hidden="true" />
@@ -172,13 +197,17 @@ export function OccurrenceRow({
       </div>
 
       <time className="td-occurrence-schedule">{schedule}</time>
-      <ExecutionStatusLabel
-        status={occurrence.execution_status}
-        ariaLabel={`${title}执行状态`}
-      />
-      <div className="td-row-action">
-        {trailingAction ?? <MoreHorizontal aria-hidden="true" />}
-      </div>
+      {(!projectToday || occurrence.execution_status !== 'open') && (
+        <ExecutionStatusLabel
+          status={occurrence.execution_status}
+          ariaLabel={`${title}执行状态`}
+        />
+      )}
+      {!projectToday && (
+        <div className="td-row-action">
+          {trailingAction ?? <MoreHorizontal aria-hidden="true" />}
+        </div>
+      )}
       {completionError && (
         <p className="td-row-error" role="alert">
           {completionError}
@@ -1318,15 +1347,21 @@ export function occurrenceTitle(occurrence: OccurrenceV2, task?: TaskV2) {
   return `${baseTitle} · ${formatShortDate(occurrence.planned_date)}`
 }
 
-export function formatOccurrenceSchedule(occurrence: OccurrenceV2) {
+export function formatOccurrenceSchedule(
+  occurrence: OccurrenceV2,
+  groupedByDay = false
+) {
   if (occurrence.planned_start_at) {
-    const start = formatDateTime(occurrence.planned_start_at)
+    const start = groupedByDay
+      ? formatTime(occurrence.planned_start_at)
+      : formatDateTime(occurrence.planned_start_at)
     const end = occurrence.planned_end_at
       ? formatTime(occurrence.planned_end_at)
       : ''
     return end ? `${start}–${end}` : start
   }
-  if (occurrence.planned_date) return formatShortDate(occurrence.planned_date)
+  if (occurrence.planned_date)
+    return groupedByDay ? '全天' : formatShortDate(occurrence.planned_date)
   return '无日期'
 }
 

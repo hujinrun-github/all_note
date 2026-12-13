@@ -1,19 +1,18 @@
 import { Suspense, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useMatch } from 'react-router-dom'
 import { useUIStore } from './stores/ui'
-import { Sidebar } from './components/layout/Sidebar'
+import { ProjectDirectory } from './components/personalWorkspace/WorkspaceOverview'
 import { TopBar } from './components/layout/TopBar'
 import { MobileNavigation } from './components/layout/MobileNavigation'
 import { WorkspaceNotice } from './components/layout/WorkspaceNotice'
 import { QuickCapture } from './components/QuickCapture'
 import { useTaskDomainCapabilities } from './hooks/useTaskDomain'
 
-const workspacePageHeaders = new Set([
-  '/notes',
-  '/inbox',
-  '/search',
-  '/summary',
-])
+const accountHeadings: Record<string, string> = {
+  '/settings': '用户设置',
+  '/change-password': '修改密码',
+  '/admin/users': '账号管理',
+}
 
 export function App() {
   const captureOpen = useUIStore((s) => s.captureOpen)
@@ -31,27 +30,34 @@ export function App() {
     location.pathname.includes('/roadmap/nodes/') &&
     location.pathname.endsWith('/mind-map')
 
+  const pageHeading = accountHeadings[location.pathname.replace(/\/$/, '')]
+  const project = useMatch('/projects/:projectID')
+  const withDirectory =
+    isV2TaskRoute &&
+    taskDomainCapability.data?.available &&
+    (location.pathname === '/' || !!project)
+
   return (
     <div
-      className={`workspace-shell${sidebarCollapsed ? ' is-sidebar-collapsed' : ''} planning-theme`}
+      className={`workspace-shell planning-theme${withDirectory ? ' with-directory' : ''}${sidebarCollapsed && withDirectory ? ' directory-collapsed' : ''}`}
     >
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)}
-      />
+      {!isRoadmapCanvasRoute && (
+        <TopBar
+          projectsEnabled={taskDomainCapability.data?.model_version === 'v2'}
+        />
+      )}
+      {withDirectory && (
+        <ProjectDirectory
+          activeID={project?.params.projectID}
+          collapsed={sidebarCollapsed}
+          toggle={() => setSidebarCollapsed((value) => !value)}
+        />
+      )}
       <main
-        className={`workspace-main ${isTaskRoute ? 'is-task-route' : ''}${
-          isRoadmapCanvasRoute ? ' is-roadmap-canvas-route' : ''
-        }`}
+        key={location.pathname}
+        className={`workspace-main ${isTaskRoute ? 'is-task-route' : ''}${isRoadmapCanvasRoute ? ' is-roadmap-canvas-route' : ''}`}
       >
-        {isRoadmapCanvasRoute ? null : (
-          <TopBar
-            compact={
-              isV2TaskRoute ||
-              workspacePageHeaders.has(location.pathname.replace(/\/$/, ''))
-            }
-          />
-        )}
+        {pageHeading && <h1 className="account-heading">{pageHeading}</h1>}
         <Suspense
           fallback={
             <div className="workspace-loading" role="status">

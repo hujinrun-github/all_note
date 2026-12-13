@@ -3,8 +3,6 @@ import {
   CalendarPlus,
   Plus,
   ArrowUpRight,
-  CheckCheck,
-  CircleDot,
   CalendarClock,
   NotebookPen,
   CircleAlert,
@@ -35,7 +33,6 @@ import { Button } from '../components/ui/button'
 import { Card, CardHeader, CardTitle } from '../components/ui/card'
 import {
   RecentNotes,
-  WorkspaceProjects,
   WorkspaceShortcuts,
 } from '../components/personalWorkspace/WorkspaceOverview'
 import {
@@ -295,91 +292,62 @@ export default function DashboardV2() {
       className="planning-page personal-workspace-page"
       aria-labelledby="today-heading"
     >
-      <PlanningHeading
-        id="today-heading"
-        title="我的工作台"
-        date={formatToday()}
-        description="把想法、计划与行动，放在一个空间。"
-      >
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setScheduleCreateOpen(true)}
-        >
-          <CalendarPlus aria-hidden="true" data-icon="inline-start" />
-          新增日程
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => openPlanCapture()}
-        >
-          语音计划
-        </Button>
-        <Button type="button" onClick={() => setCaptureOpen(true)}>
-          <Plus aria-hidden="true" data-icon="inline-start" />
-          添加任务
-        </Button>
-      </PlanningHeading>
+      <div className="folio-cover">
+        <PlanningHeading
+          id="today-heading"
+          title="我的工作台"
+          date={formatToday()}
+        />
 
-      <WorkspaceShortcuts />
-
-      <div
-        className="workspace-metrics mb-5 grid grid-cols-3 gap-2.5 sm:gap-4"
-        role="group"
-        aria-label="任务概览"
-      >
-        {(
-          [
-            {
-              tab: 'today',
-              label: '今日待办',
-              count: facets?.today,
-              icon: CircleDot,
-            },
-            {
-              tab: 'week',
-              label: '本周安排',
-              count: facets?.week,
-              icon: CalendarDays,
-            },
-            {
-              tab: 'done',
-              label: '累计完成',
-              count: facets?.completed_total,
-              icon: CheckCheck,
-            },
-          ] as const
-        ).map(({ tab, label, count, icon: Icon }) => (
-          <Card key={tab} className="relative min-w-0 gap-0 py-0 shadow-none">
-            <Button
-              type="button"
-              variant="ghost"
-              aria-pressed={activeTab === tab}
-              className="planning-metric"
-              onClick={() => selectTab(tab)}
-            >
-              <span className="planning-metric-icon">
-                <Icon aria-hidden="true" />
-              </span>
-              <span className="flex min-w-0 flex-col gap-1 text-left">
-                <span className="text-xs font-medium sm:text-sm">{label}</span>
-                <strong className="text-2xl font-semibold leading-none tracking-tight tabular-nums sm:text-[1.8rem]">
-                  {count ?? '—'}
-                  <small className="ml-1 text-xs font-normal text-muted-foreground">
-                    项
-                  </small>
-                </strong>
-              </span>
-              <ArrowUpRight
-                className="planning-metric-arrow"
-                aria-hidden="true"
-              />
-            </Button>
-          </Card>
-        ))}
+        <div
+          className="workspace-metrics mb-5 grid grid-cols-3 gap-2.5 sm:gap-4"
+          role="group"
+          aria-label="任务概览"
+        >
+          {(
+            [
+              {
+                tab: 'today',
+                label: '今日待办',
+                count: facets?.today,
+              },
+              {
+                tab: 'week',
+                label: '本周安排',
+                count: facets?.week,
+              },
+              {
+                tab: 'done',
+                label: '累计完成',
+                count: facets?.completed_total,
+              },
+            ] as const
+          ).map(({ tab, label, count }) => (
+            <Card key={tab} className="relative min-w-0 gap-0 py-0 shadow-none">
+              <Button
+                type="button"
+                variant="ghost"
+                aria-pressed={activeTab === tab}
+                className="planning-metric"
+                onClick={() => selectTab(tab)}
+              >
+                <span className="flex min-w-0 flex-col gap-1 text-left">
+                  <span className="text-xs font-medium sm:text-sm">
+                    {label}
+                  </span>
+                  <strong className="text-2xl font-semibold leading-none tracking-tight tabular-nums sm:text-[1.8rem]">
+                    {count ?? '—'}
+                    <small className="ml-1 text-xs font-normal text-muted-foreground">
+                      项
+                    </small>
+                  </strong>
+                </span>
+              </Button>
+            </Card>
+          ))}
+        </div>
       </div>
-
+      <WorkspaceShortcuts />
       <div className={selectedOccurrence ? 'min-w-0' : 'planning-dashboard'}>
         <Card className="planning-agenda min-w-0 gap-0 py-0 shadow-none">
           <CardHeader className="workspace-panel-header">
@@ -389,12 +357,34 @@ export default function DashboardV2() {
                 行动清单
               </h2>
             </CardTitle>
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/tasks" aria-label="查看全部任务">
-                查看全部
-                <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-              </Link>
-            </Button>
+            <div className="agenda-actions">
+              {' '}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setScheduleCreateOpen(true)}
+              >
+                <CalendarPlus aria-hidden="true" data-icon="inline-start" />
+                新增日程
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => openPlanCapture()}
+              >
+                语音计划
+              </Button>
+              <Button type="button" onClick={() => setCaptureOpen(true)}>
+                <Plus aria-hidden="true" data-icon="inline-start" />
+                添加任务
+              </Button>
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/tasks" aria-label="查看全部任务">
+                  查看全部
+                  <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+                </Link>
+              </Button>
+            </div>
           </CardHeader>
           <PlanningTabs
             label="今日任务筛选"
@@ -610,11 +600,6 @@ export default function DashboardV2() {
         </Card>
         {!selectedOccurrence ? (
           <aside className="workspace-overview" aria-label="工作区概览">
-            <WorkspaceProjects
-              projects={overview?.projects ?? []}
-              loading={overviewQuery.isLoading}
-              error={overviewQuery.isError}
-            />
             <RecentNotes
               section={overview?.notes}
               loading={overviewQuery.isLoading}

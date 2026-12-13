@@ -211,6 +211,22 @@ describe('Task occurrence workspace', () => {
     expect(screen.getByText('当前显示 5 项')).toBeVisible()
   })
 
+  it('keeps the project directory, date groups, select and Clear action in sync', async () => {
+    renderWorkspace()
+    const user = userEvent.setup()
+    expect(screen.getByRole('heading', { name: /7月23日/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '筛选项目 工作项目' }))
+    expect(screen.getByLabelText('按项目筛选')).toHaveValue('work-project')
+    expect(screen.getByRole('tab', { name: '本周 4' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '未安排日期' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: '清除筛选' }))
+    expect(screen.getByRole('button', { name: '全部项目' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(screen.getByLabelText('按项目筛选')).toHaveFocus()
+  })
+
   it('requests project-scoped facets and keeps local list filters separate from view counts', async () => {
     renderWorkspace()
     const user = userEvent.setup()
