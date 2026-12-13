@@ -2,6 +2,7 @@ import {
   CalendarClock,
   CircleAlert,
   Inbox,
+  Layers3,
   ListChecks,
   Plus,
 } from 'lucide-react'
@@ -21,7 +22,6 @@ import {
   matchesWorkspaceDateFilter,
 } from '../utils/workspaceDates'
 import {
-  PlanningHeading,
   PlanningLoading,
   PlanningTabs,
 } from '../components/planning/PlanningWorkspace'
@@ -73,6 +73,8 @@ import {
   type OccurrenceCollectionData,
 } from '../utils/occurrenceCollections'
 import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
+import { SectionCover } from '../components/planning/SectionCover'
+import { projectMotif } from '../utils/projectMotif'
 import { useUIStore } from '../stores/ui'
 
 type TaskTab =
@@ -465,16 +467,32 @@ export default function TaskOccurrenceWorkspace() {
   }
 
   const occurrenceCollections = collectOccurrencesByTask(activeOccurrences)
+  // Keep each series together, under its first visible execution.
+  const groups = new Map<string, OccurrenceCollectionData[]>()
+  for (const collection of occurrenceCollections) {
+    const first = collection.occurrences[0]
+    const start = first.planned_start_at
+      ? new Date(first.planned_start_at)
+      : null
+    const day =
+      start && Number.isFinite(start.getTime())
+        ? createWorkspaceQueryParams(start, queryParams.timezone).date
+        : (first.planned_date ?? '')
+    const group = groups.get(day)
+    if (group) group.push(collection)
+    else groups.set(day, [collection])
+  }
   const hasCollections = occurrenceCollections.some(
     (collection) => collection.occurrences.length > 1
   )
 
-  function renderOccurrence(occurrence: OccurrenceV2) {
+  function renderOccurrence(occurrence: OccurrenceV2, groupedByDay = false) {
     const task = definitionsByID.get(occurrence.task_id)
     const project = task ? projectsByID.get(task.project_id) : undefined
     const title = occurrenceTitle(occurrence, task)
     return (
       <OccurrenceRow
+        groupedByDay={groupedByDay}
         key={occurrence.id}
         occurrence={occurrence}
         task={task}
@@ -514,7 +532,7 @@ export default function TaskOccurrenceWorkspace() {
 
   function renderOccurrenceCollection(collection: OccurrenceCollectionData) {
     if (collection.occurrences.length === 1)
-      return renderOccurrence(collection.occurrences[0])
+      return renderOccurrence(collection.occurrences[0], true)
     const task = definitionsByID.get(collection.taskID)
     const projectID = collection.occurrences[0].project_id ?? task?.project_id
     const containsSelection = collection.occurrences.some(
@@ -541,7 +559,9 @@ export default function TaskOccurrenceWorkspace() {
           }
         }}
       >
-        {expanded ? collection.occurrences.map(renderOccurrence) : null}
+        {expanded
+          ? collection.occurrences.map((item) => renderOccurrence(item))
+          : null}
       </OccurrenceCollection>
     )
   }
@@ -562,584 +582,656 @@ export default function TaskOccurrenceWorkspace() {
     projectFilter || priorityFilter || statusFilter || dateFilter !== 'current'
   )
 
-  return (
-    <section className="planning-page" aria-labelledby="tasks-heading">
-      <PlanningHeading
-        id="tasks-heading"
-        title="任务"
-        description="按项目、优先级和时间查看任务，安排下一步。"
-      >
-        <Button type="button" onClick={() => setCaptureOpen(true)}>
-          <Plus aria-hidden="true" data-icon="inline-start" />
-          创建任务
-        </Button>
-      </PlanningHeading>
+  function selectProject(id: string) {
+    updateSearchParams({
+      project: id || null,
+      occurrence_id: null,
+      task_id: null,
+    })
+  }
 
-      <Card className="min-w-0 gap-0 py-0 shadow-none">
-        <PlanningTabs
-          label="任务执行筛选"
-          value={activeTab}
-          tabs={tabDefinitions.map((tab) => ({
-            ...tab,
-            count: viewCounts[tab.id],
-          }))}
-          onChange={(tab) =>
-            updateSearchParams({
-              view: tab === 'upcoming' ? null : tab,
-              occurrence_id: null,
-              task_id: null,
-            })
-          }
+  return (
+    <section
+      className="planning-page folio-section task-journal"
+      aria-labelledby="tasks-heading"
+    >
+      <aside className="folio-rail task-projects" aria-label="按项目查看任务">
+        <h2>我的项目</h2>
+        <button
+          type="button"
+          aria-pressed={!projectFilter}
+          onClick={() => selectProject('')}
         >
-          <div className="planning-filters" role="group" aria-label="任务筛选">
-            <label>
-              <span>项目</span>
-              <NativeSelect
-                ref={projectFilterRef}
-                aria-label="按项目筛选"
-                value={projectFilter}
-                onChange={(event) =>
-                  updateSearchParams({
-                    project: event.target.value || null,
-                    occurrence_id: null,
-                    task_id: null,
-                  })
-                }
-              >
-                <NativeSelectOption value="">全部</NativeSelectOption>
-                {(projectsQuery.data ?? []).map((project) => (
-                  <NativeSelectOption key={project.id} value={project.id}>
-                    {project.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </label>
-            <label>
-              <span>优先级</span>
-              <NativeSelect
-                aria-label="按优先级筛选"
-                value={priorityFilter}
-                onChange={(event) =>
-                  updateSearchParams({
-                    priority: event.target.value || null,
-                    occurrence_id: null,
-                    task_id: null,
-                  })
-                }
-              >
-                <NativeSelectOption value="">全部</NativeSelectOption>
-                <NativeSelectOption value="3">紧急</NativeSelectOption>
-                <NativeSelectOption value="2">高</NativeSelectOption>
-                <NativeSelectOption value="1">中</NativeSelectOption>
-                <NativeSelectOption value="0">普通</NativeSelectOption>
-              </NativeSelect>
-            </label>
-            <label>
-              <span>状态</span>
-              <NativeSelect
-                aria-label="按状态筛选"
-                value={statusFilter}
-                disabled={activeTab === 'draft'}
-                onChange={(event) =>
-                  updateSearchParams({
-                    status: event.target.value || null,
-                    occurrence_id: null,
-                    task_id: null,
-                  })
-                }
-              >
-                <NativeSelectOption value="">全部</NativeSelectOption>
-                <NativeSelectOption value="open">未开始</NativeSelectOption>
-                <NativeSelectOption value="active">进行中</NativeSelectOption>
-                <NativeSelectOption value="blocked">阻塞</NativeSelectOption>
-                <NativeSelectOption value="done">已完成</NativeSelectOption>
-                <NativeSelectOption value="skipped">已跳过</NativeSelectOption>
-                <NativeSelectOption value="cancelled">
-                  已取消
-                </NativeSelectOption>
-              </NativeSelect>
-            </label>
-            <label>
-              <span>日期范围</span>
-              <NativeSelect
-                aria-label="按日期范围筛选"
-                value={dateFilter}
-                disabled={activeTab === 'draft'}
-                onChange={(event) =>
-                  updateSearchParams({
-                    date:
-                      event.target.value === 'current'
-                        ? null
-                        : event.target.value,
-                    occurrence_id: null,
-                    task_id: null,
-                  })
-                }
-              >
-                <NativeSelectOption value="current">
-                  当前视图
-                </NativeSelectOption>
-                <NativeSelectOption value="today">今天</NativeSelectOption>
-                <NativeSelectOption value="next-7-days">
-                  未来 7 天
-                </NativeSelectOption>
-                <NativeSelectOption value="unscheduled">
-                  无日期
-                </NativeSelectOption>
-              </NativeSelect>
-            </label>
-            <div className="planning-filter-summary">
-              <span role="status">
-                {listLoading || listError
-                  ? '当前显示 — 项'
-                  : activeTab !== 'draft' && hasCollections
-                    ? `当前显示 ${occurrenceCollections.length} 个任务 · ${activeCount} 次执行`
-                    : `当前显示 ${activeCount} 项`}
-              </span>
-              {hasFilters ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
+          <Layers3 aria-hidden="true" /> 全部项目
+        </button>
+        {(projectsQuery.data ?? []).map((project) => (
+          <button
+            key={project.id}
+            type="button"
+            aria-label={'筛选项目 ' + project.name}
+            aria-pressed={projectFilter === project.id}
+            onClick={() => selectProject(project.id)}
+          >
+            {project.system_role === 'inbox' ? (
+              <Inbox aria-hidden="true" />
+            ) : (
+              <span
+                className="project-image"
+                data-motif={projectMotif(project)}
+              />
+            )}
+            <span>
+              <strong>{project.name}</strong>
+              {project.system_role !== 'inbox' && (
+                <small>
+                  {project.horizon === 'long' ? '长期' : '短期'} ·{' '}
+                  {project.kind === 'learning' ? '学习项目' : '标准项目'}
+                </small>
+              )}
+            </span>
+          </button>
+        ))}
+      </aside>
+      <div className="folio-content">
+        <SectionCover id="tasks-heading" title="任务" motif="arch">
+          <Layers3 size={18} aria-hidden="true" />
+          <NativeSelect
+            ref={projectFilterRef}
+            aria-label="按项目筛选"
+            value={projectFilter}
+            onChange={(event) => selectProject(event.target.value)}
+          >
+            <NativeSelectOption value="">全部项目</NativeSelectOption>
+            {(projectsQuery.data ?? []).map((project) => (
+              <NativeSelectOption key={project.id} value={project.id}>
+                {project.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </SectionCover>
+        <Card className="task-journal-main min-w-0 gap-0 py-0 shadow-none">
+          <PlanningTabs
+            label="任务执行筛选"
+            value={activeTab}
+            tabs={tabDefinitions.map((tab) => ({
+              ...tab,
+              count: viewCounts[tab.id],
+            }))}
+            onChange={(tab) =>
+              updateSearchParams({
+                view: tab === 'upcoming' ? null : tab,
+                occurrence_id: null,
+                task_id: null,
+              })
+            }
+          >
+            <div
+              className="planning-filters"
+              role="group"
+              aria-label="任务筛选"
+            >
+              <label>
+                <span>优先级</span>
+                <NativeSelect
+                  aria-label="按优先级筛选"
+                  value={priorityFilter}
+                  onChange={(event) =>
                     updateSearchParams({
-                      project: null,
-                      priority: null,
-                      status: null,
-                      date: null,
+                      priority: event.target.value || null,
                       occurrence_id: null,
                       task_id: null,
                     })
-                    projectFilterRef.current?.focus()
-                  }}
+                  }
                 >
-                  清除筛选
-                </Button>
-              ) : null}
+                  <NativeSelectOption value="">全部</NativeSelectOption>
+                  <NativeSelectOption value="3">紧急</NativeSelectOption>
+                  <NativeSelectOption value="2">高</NativeSelectOption>
+                  <NativeSelectOption value="1">中</NativeSelectOption>
+                  <NativeSelectOption value="0">普通</NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <label>
+                <span>状态</span>
+                <NativeSelect
+                  aria-label="按状态筛选"
+                  value={statusFilter}
+                  disabled={activeTab === 'draft'}
+                  onChange={(event) =>
+                    updateSearchParams({
+                      status: event.target.value || null,
+                      occurrence_id: null,
+                      task_id: null,
+                    })
+                  }
+                >
+                  <NativeSelectOption value="">全部</NativeSelectOption>
+                  <NativeSelectOption value="open">未开始</NativeSelectOption>
+                  <NativeSelectOption value="active">进行中</NativeSelectOption>
+                  <NativeSelectOption value="blocked">阻塞</NativeSelectOption>
+                  <NativeSelectOption value="done">已完成</NativeSelectOption>
+                  <NativeSelectOption value="skipped">
+                    已跳过
+                  </NativeSelectOption>
+                  <NativeSelectOption value="cancelled">
+                    已取消
+                  </NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <label>
+                <span>日期范围</span>
+                <NativeSelect
+                  aria-label="按日期范围筛选"
+                  value={dateFilter}
+                  disabled={activeTab === 'draft'}
+                  onChange={(event) =>
+                    updateSearchParams({
+                      date:
+                        event.target.value === 'current'
+                          ? null
+                          : event.target.value,
+                      occurrence_id: null,
+                      task_id: null,
+                    })
+                  }
+                >
+                  <NativeSelectOption value="current">
+                    当前视图
+                  </NativeSelectOption>
+                  <NativeSelectOption value="today">今天</NativeSelectOption>
+                  <NativeSelectOption value="next-7-days">
+                    未来 7 天
+                  </NativeSelectOption>
+                  <NativeSelectOption value="unscheduled">
+                    无日期
+                  </NativeSelectOption>
+                </NativeSelect>
+              </label>
+              <div className="planning-filter-summary">
+                <span role="status">
+                  {listLoading || listError
+                    ? '当前显示 — 项'
+                    : activeTab !== 'draft' && hasCollections
+                      ? `当前显示 ${occurrenceCollections.length} 个任务 · ${activeCount} 次执行`
+                      : `当前显示 ${activeCount} 项`}
+                </span>
+                {hasFilters ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      updateSearchParams({
+                        project: null,
+                        priority: null,
+                        status: null,
+                        date: null,
+                        occurrence_id: null,
+                        task_id: null,
+                      })
+                      projectFilterRef.current?.focus()
+                    }}
+                  >
+                    清除筛选
+                  </Button>
+                ) : null}
+              </div>
+              <Button type="button" onClick={() => setCaptureOpen(true)}>
+                <Plus aria-hidden="true" data-icon="inline-start" />
+                创建任务
+              </Button>
             </div>
-          </div>
-
-          <p className="px-4 pb-3 text-xs text-muted-foreground">
-            视图数量按所选项目统计，其他筛选仅影响下方列表。
-          </p>
-          {facetsQuery.isError ? (
-            <Alert variant="destructive">
-              <CircleAlert aria-hidden="true" />
-              <AlertTitle>视图计数暂时不可用，请稍后重试。</AlertTitle>
-            </Alert>
-          ) : null}
-          {(selectedOccurrenceID &&
-            selectedOccurrenceQuery.isLoading &&
-            !selectedOccurrence) ||
-          ((selectedTaskID || selectedOccurrenceID) &&
-            selectedTaskQuery.isLoading &&
-            !selectedTask) ? (
-            <PlanningLoading label="正在加载任务详情" />
-          ) : null}
-          {(selectedOccurrenceID && selectedOccurrenceQuery.isError) ||
-          ((selectedTaskID || selectedOccurrenceID) &&
-            selectedTaskQuery.isError) ? (
-            <Alert variant="destructive">
-              <AlertTitle>任务详情暂时不可用，请稍后重试。</AlertTitle>
-            </Alert>
-          ) : null}
-          {selectedTask && selectedTaskOccurrencesQuery.isError ? (
-            <Alert variant="destructive">
-              <AlertTitle>任务执行历史暂时不可用，请稍后重试。</AlertTitle>
-            </Alert>
-          ) : null}
-          <div
-            className={`td-workspace planning-workspace ${
-              selectedOccurrence || selectedTask ? 'has-inspector' : ''
-            }`}
-          >
-            <div className="td-list-canvas">
-              {activeTab === 'inbox' && inboxProject ? (
-                <div className="td-context-note">
-                  <Inbox aria-hidden="true" />
-                  <div>
-                    <strong>{inboxProject.name}</strong>
-                    <span>这里收纳尚未整理到具体项目的任务。</span>
+            <p className="task-count-help">
+              视图数量按所选项目统计，其他筛选仅影响下方列表。
+            </p>
+            {facetsQuery.isError ? (
+              <Alert variant="destructive">
+                <CircleAlert aria-hidden="true" />
+                <AlertTitle>视图计数暂时不可用，请稍后重试。</AlertTitle>
+              </Alert>
+            ) : null}
+            {(selectedOccurrenceID &&
+              selectedOccurrenceQuery.isLoading &&
+              !selectedOccurrence) ||
+            ((selectedTaskID || selectedOccurrenceID) &&
+              selectedTaskQuery.isLoading &&
+              !selectedTask) ? (
+              <PlanningLoading label="正在加载任务详情" />
+            ) : null}
+            {(selectedOccurrenceID && selectedOccurrenceQuery.isError) ||
+            ((selectedTaskID || selectedOccurrenceID) &&
+              selectedTaskQuery.isError) ? (
+              <Alert variant="destructive">
+                <AlertTitle>任务详情暂时不可用，请稍后重试。</AlertTitle>
+              </Alert>
+            ) : null}
+            {selectedTask && selectedTaskOccurrencesQuery.isError ? (
+              <Alert variant="destructive">
+                <AlertTitle>任务执行历史暂时不可用，请稍后重试。</AlertTitle>
+              </Alert>
+            ) : null}
+            <div
+              className={`td-workspace planning-workspace ${
+                selectedOccurrence || selectedTask ? 'has-inspector' : ''
+              }`}
+            >
+              <div className="td-list-canvas">
+                {activeTab === 'inbox' && inboxProject ? (
+                  <div className="td-context-note">
+                    <Inbox aria-hidden="true" />
+                    <div>
+                      <strong>{inboxProject.name}</strong>
+                      <span>这里收纳尚未整理到具体项目的任务。</span>
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
 
-              {activeTab === 'draft' ? (
-                <div
-                  className="td-definition-list"
-                  role="list"
-                  aria-label="任务草稿"
-                >
-                  {activeDrafts.map((task) => (
-                    <article
-                      className={`td-definition-row ${
-                        selectedTaskID === task.id ? 'is-selected' : ''
-                      }`}
-                      role="listitem"
-                      tabIndex={0}
-                      key={task.id}
-                      onClick={() =>
-                        updateSearchParams({
-                          task_id: task.id,
-                          occurrence_id: null,
-                        })
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
+                {activeTab === 'draft' ? (
+                  <div
+                    className="td-definition-list"
+                    role="list"
+                    aria-label="任务草稿"
+                  >
+                    {activeDrafts.map((task) => (
+                      <article
+                        className={`td-definition-row ${
+                          selectedTaskID === task.id ? 'is-selected' : ''
+                        }`}
+                        role="listitem"
+                        tabIndex={0}
+                        key={task.id}
+                        onClick={() =>
                           updateSearchParams({
                             task_id: task.id,
                             occurrence_id: null,
                           })
                         }
-                      }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            updateSearchParams({
+                              task_id: task.id,
+                              occurrence_id: null,
+                            })
+                          }
+                        }}
+                      >
+                        <div>
+                          <strong>{task.title}</strong>
+                          <span>
+                            {projectsByID.get(task.project_id)?.name ??
+                              '未命名项目'}
+                          </span>
+                        </div>
+                        <span>草稿</span>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className="td-occurrence-list"
+                      role="list"
+                      aria-label="任务执行实例"
+                    >
+                      {Array.from(groups, ([date, items]) => (
+                        <div
+                          className="task-day"
+                          key={date}
+                          role="presentation"
+                        >
+                          <h2>
+                            {date === queryParams.date && <span>今天</span>}
+                            {date
+                              ? new Date(date + 'T12:00:00').toLocaleDateString(
+                                  'zh-CN',
+                                  {
+                                    month: 'long',
+                                    day: 'numeric',
+                                    weekday: 'short',
+                                  }
+                                )
+                              : '未安排日期'}
+                          </h2>
+                          {items.map(renderOccurrenceCollection)}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {listLoading ? <PlanningLoading label="正在加载任务" /> : null}
+                {listError ? (
+                  <Alert variant="destructive">
+                    <CircleAlert aria-hidden="true" />
+                    <AlertTitle>
+                      {activeTab === 'draft'
+                        ? '任务草稿暂时不可用，请刷新后重试。'
+                        : '执行实例暂时不可用，请刷新后重试。'}
+                    </AlertTitle>
+                  </Alert>
+                ) : null}
+                {taskCommandError && !selectedTask ? (
+                  <Alert variant="destructive">
+                    <CircleAlert aria-hidden="true" />
+                    <AlertTitle>{taskCommandError}</AlertTitle>
+                  </Alert>
+                ) : null}
+                {activeCount === 0 && !listLoading && !listError ? (
+                  <Empty className="planning-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ListChecks aria-hidden="true" />
+                      </EmptyMedia>
+                      <EmptyTitle>
+                        {hasFilters
+                          ? '没有符合筛选条件的任务'
+                          : '这个视图还没有任务'}
+                      </EmptyTitle>
+                      <EmptyDescription>
+                        {hasFilters
+                          ? '调整上方筛选条件后再试。'
+                          : '创建任务或切换到其他视图。'}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : null}
+              </div>
+
+              {selectedOccurrence && selectedTask ? (
+                <OccurrenceInspector
+                  key={selectedOccurrence.id}
+                  occurrence={selectedOccurrence}
+                  task={selectedTask}
+                  project={selectedProject}
+                  busy={commandBusy || selectedReadError}
+                  onClose={() => {
+                    updateSearchParams({ occurrence_id: null, task_id: null })
+                    setEditingOccurrenceID('')
+                  }}
+                  onStart={() =>
+                    startOccurrence.mutateAsync(
+                      occurrenceCommandVariables(
+                        selectedTask,
+                        selectedOccurrence
+                      )
+                    )
+                  }
+                  onComplete={() =>
+                    completeOccurrence.mutateAsync(
+                      occurrenceCommandVariables(
+                        selectedTask,
+                        selectedOccurrence
+                      )
+                    )
+                  }
+                  onReopen={() =>
+                    reopenOccurrence.mutateAsync(
+                      occurrenceCommandVariables(
+                        selectedTask,
+                        selectedOccurrence
+                      )
+                    )
+                  }
+                  onBlock={(reason, nextAction) =>
+                    blockOccurrence.mutateAsync({
+                      ...occurrenceCommandVariables(
+                        selectedTask,
+                        selectedOccurrence
+                      ),
+                      blockedReason: reason,
+                      nextAction,
+                    })
+                  }
+                  onUnblock={() =>
+                    unblockOccurrence.mutateAsync(
+                      occurrenceCommandVariables(
+                        selectedTask,
+                        selectedOccurrence
+                      )
+                    )
+                  }
+                  onReschedule={() => beginReschedule(selectedOccurrence)}
+                  onViewTask={() =>
+                    updateSearchParams({
+                      task_id: selectedTask.id,
+                      occurrence_id: null,
+                    })
+                  }
+                  onArchive={archiveSelectedTask}
+                  onDelete={deleteSelectedTask}
+                >
+                  {editingOccurrence?.id === selectedOccurrence.id ? (
+                    <form
+                      className="td-reschedule-form"
+                      onSubmit={handleReschedule}
                     >
                       <div>
-                        <strong>{task.title}</strong>
+                        <strong>调整本次安排</strong>
                         <span>
-                          {projectsByID.get(task.project_id)?.name ??
-                            '未命名项目'}
+                          可设置全天日期或具体时间，只影响这一次执行。
                         </span>
                       </div>
-                      <span>草稿</span>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  {activeCount > 0 ? (
-                    <div className="td-list-columns" aria-hidden="true">
-                      <span />
-                      <span>任务 / 项目</span>
-                      <span>安排</span>
-                      <span>状态</span>
-                      <span />
-                    </div>
-                  ) : null}
-                  <div
-                    className="td-occurrence-list"
-                    role="list"
-                    aria-label="任务执行实例"
-                  >
-                    {occurrenceCollections.map(renderOccurrenceCollection)}
-                  </div>
-                </>
-              )}
-
-              {listLoading ? <PlanningLoading label="正在加载任务" /> : null}
-              {listError ? (
-                <Alert variant="destructive">
-                  <CircleAlert aria-hidden="true" />
-                  <AlertTitle>
-                    {activeTab === 'draft'
-                      ? '任务草稿暂时不可用，请刷新后重试。'
-                      : '执行实例暂时不可用，请刷新后重试。'}
-                  </AlertTitle>
-                </Alert>
-              ) : null}
-              {taskCommandError && !selectedTask ? (
-                <Alert variant="destructive">
-                  <CircleAlert aria-hidden="true" />
-                  <AlertTitle>{taskCommandError}</AlertTitle>
-                </Alert>
-              ) : null}
-              {activeCount === 0 && !listLoading && !listError ? (
-                <Empty className="planning-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <ListChecks aria-hidden="true" />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      {hasFilters
-                        ? '没有符合筛选条件的任务'
-                        : '这个视图还没有任务'}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {hasFilters
-                        ? '调整上方筛选条件后再试。'
-                        : '创建任务或切换到其他视图。'}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : null}
-            </div>
-
-            {selectedOccurrence && selectedTask ? (
-              <OccurrenceInspector
-                key={selectedOccurrence.id}
-                occurrence={selectedOccurrence}
-                task={selectedTask}
-                project={selectedProject}
-                busy={commandBusy || selectedReadError}
-                onClose={() => {
-                  updateSearchParams({ occurrence_id: null, task_id: null })
-                  setEditingOccurrenceID('')
-                }}
-                onStart={() =>
-                  startOccurrence.mutateAsync(
-                    occurrenceCommandVariables(selectedTask, selectedOccurrence)
-                  )
-                }
-                onComplete={() =>
-                  completeOccurrence.mutateAsync(
-                    occurrenceCommandVariables(selectedTask, selectedOccurrence)
-                  )
-                }
-                onReopen={() =>
-                  reopenOccurrence.mutateAsync(
-                    occurrenceCommandVariables(selectedTask, selectedOccurrence)
-                  )
-                }
-                onBlock={(reason, nextAction) =>
-                  blockOccurrence.mutateAsync({
-                    ...occurrenceCommandVariables(
-                      selectedTask,
-                      selectedOccurrence
-                    ),
-                    blockedReason: reason,
-                    nextAction,
-                  })
-                }
-                onUnblock={() =>
-                  unblockOccurrence.mutateAsync(
-                    occurrenceCommandVariables(selectedTask, selectedOccurrence)
-                  )
-                }
-                onReschedule={() => beginReschedule(selectedOccurrence)}
-                onViewTask={() =>
-                  updateSearchParams({
-                    task_id: selectedTask.id,
-                    occurrence_id: null,
-                  })
-                }
-                onArchive={archiveSelectedTask}
-                onDelete={deleteSelectedTask}
-              >
-                {editingOccurrence?.id === selectedOccurrence.id ? (
-                  <form
-                    className="td-reschedule-form"
-                    onSubmit={handleReschedule}
-                  >
-                    <div>
-                      <strong>调整本次安排</strong>
-                      <span>可设置全天日期或具体时间，只影响这一次执行。</span>
-                    </div>
-                    <div className="td-reschedule-grid">
-                      <label>
-                        <span>安排方式</span>
-                        <select
-                          aria-label="新的安排方式"
-                          value={rescheduleTimingType}
-                          onChange={(event) =>
-                            setRescheduleTimingType(
-                              event.target.value as Exclude<
-                                TimingType,
-                                'unscheduled'
-                              >
-                            )
+                      <div className="td-reschedule-grid">
+                        <label>
+                          <span>安排方式</span>
+                          <select
+                            aria-label="新的安排方式"
+                            value={rescheduleTimingType}
+                            onChange={(event) =>
+                              setRescheduleTimingType(
+                                event.target.value as Exclude<
+                                  TimingType,
+                                  'unscheduled'
+                                >
+                              )
+                            }
+                          >
+                            <option value="date">全天</option>
+                            <option value="time_block">具体时间</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span>新的执行日期</span>
+                          <input
+                            type="date"
+                            aria-label="新的执行日期"
+                            value={rescheduleDate}
+                            onChange={(event) =>
+                              setRescheduleDate(event.target.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                      {rescheduleTimingType === 'time_block' ? (
+                        <div className="td-reschedule-time-row">
+                          <label>
+                            <span>开始时间</span>
+                            <input
+                              type="time"
+                              aria-label="新的开始时间"
+                              value={rescheduleTimeRange.start}
+                              onChange={(event) => {
+                                const start = event.target.value
+                                setRescheduleTimeRange((current) => ({
+                                  start,
+                                  end:
+                                    timeRangeMinutes(start, current.end) > 0
+                                      ? current.end
+                                      : addMinutes(start, 60),
+                                }))
+                              }}
+                            />
+                          </label>
+                          <span aria-hidden="true">至</span>
+                          <label>
+                            <span>结束时间</span>
+                            <input
+                              type="time"
+                              aria-label="新的结束时间"
+                              value={rescheduleTimeRange.end}
+                              onChange={(event) =>
+                                setRescheduleTimeRange((current) => ({
+                                  ...current,
+                                  end: event.target.value,
+                                }))
+                              }
+                            />
+                          </label>
+                        </div>
+                      ) : null}
+                      <div className="td-form-actions">
+                        <button
+                          type="button"
+                          onClick={() => setEditingOccurrenceID('')}
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          className="is-primary"
+                          disabled={
+                            rescheduleDate === '' ||
+                            (rescheduleTimingType === 'time_block' &&
+                              timeRangeMinutes(
+                                rescheduleTimeRange.start,
+                                rescheduleTimeRange.end
+                              ) <= 0) ||
+                            rescheduleOccurrence.isPending ||
+                            selectedReadError
                           }
                         >
-                          <option value="date">全天</option>
-                          <option value="time_block">具体时间</option>
-                        </select>
-                      </label>
-                      <label>
-                        <span>新的执行日期</span>
-                        <input
-                          type="date"
-                          aria-label="新的执行日期"
-                          value={rescheduleDate}
-                          onChange={(event) =>
-                            setRescheduleDate(event.target.value)
-                          }
-                        />
-                      </label>
-                    </div>
-                    {rescheduleTimingType === 'time_block' ? (
-                      <div className="td-reschedule-time-row">
-                        <label>
-                          <span>开始时间</span>
-                          <input
-                            type="time"
-                            aria-label="新的开始时间"
-                            value={rescheduleTimeRange.start}
-                            onChange={(event) => {
-                              const start = event.target.value
-                              setRescheduleTimeRange((current) => ({
-                                start,
-                                end:
-                                  timeRangeMinutes(start, current.end) > 0
-                                    ? current.end
-                                    : addMinutes(start, 60),
-                              }))
-                            }}
-                          />
-                        </label>
-                        <span aria-hidden="true">至</span>
-                        <label>
-                          <span>结束时间</span>
-                          <input
-                            type="time"
-                            aria-label="新的结束时间"
-                            value={rescheduleTimeRange.end}
-                            onChange={(event) =>
-                              setRescheduleTimeRange((current) => ({
-                                ...current,
-                                end: event.target.value,
-                              }))
-                            }
-                          />
-                        </label>
+                          保存改期
+                        </button>
                       </div>
-                    ) : null}
-                    <div className="td-form-actions">
-                      <button
-                        type="button"
-                        onClick={() => setEditingOccurrenceID('')}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="submit"
-                        className="is-primary"
-                        disabled={
-                          rescheduleDate === '' ||
-                          (rescheduleTimingType === 'time_block' &&
-                            timeRangeMinutes(
-                              rescheduleTimeRange.start,
-                              rescheduleTimeRange.end
-                            ) <= 0) ||
-                          rescheduleOccurrence.isPending ||
-                          selectedReadError
-                        }
-                      >
-                        保存改期
-                      </button>
-                    </div>
-                    {rescheduleConflict ? (
-                      <div className="td-conflict" role="alert">
-                        <strong>执行实例已在其他窗口更新</strong>
-                        <p>
-                          你的安排仍保留为{' '}
-                          {formatRescheduleDraft(
-                            rescheduleDate,
-                            rescheduleTimingType,
-                            rescheduleTimeRange
-                          )}
-                          ，没有覆盖服务器版本。
-                        </p>
-                        <div className="td-form-actions">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setRescheduleError('')
-                              const results = await Promise.all([
-                                activeQuery?.refetch(),
-                                selectedOccurrenceQuery.refetch(),
-                                selectedTaskQuery.refetch(),
-                                selectedTaskOccurrencesQuery.refetch(),
-                                facetsQuery.refetch(),
-                              ])
-                              if (results.some((result) => result?.isError)) {
-                                setRescheduleError(
-                                  '刷新服务器版本失败，请稍后重试。'
-                                )
-                                return
+                      {rescheduleConflict ? (
+                        <div className="td-conflict" role="alert">
+                          <strong>执行实例已在其他窗口更新</strong>
+                          <p>
+                            你的安排仍保留为{' '}
+                            {formatRescheduleDraft(
+                              rescheduleDate,
+                              rescheduleTimingType,
+                              rescheduleTimeRange
+                            )}
+                            ，没有覆盖服务器版本。
+                          </p>
+                          <div className="td-form-actions">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setRescheduleError('')
+                                const results = await Promise.all([
+                                  activeQuery?.refetch(),
+                                  selectedOccurrenceQuery.refetch(),
+                                  selectedTaskQuery.refetch(),
+                                  selectedTaskOccurrencesQuery.refetch(),
+                                  facetsQuery.refetch(),
+                                ])
+                                if (results.some((result) => result?.isError)) {
+                                  setRescheduleError(
+                                    '刷新服务器版本失败，请稍后重试。'
+                                  )
+                                  return
+                                }
+                                setRescheduleConflict(null)
+                              }}
+                            >
+                              刷新服务器版本
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowComparison((visible) => !visible)
                               }
-                              setRescheduleConflict(null)
-                            }}
-                          >
-                            刷新服务器版本
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setShowComparison((visible) => !visible)
-                            }
-                          >
-                            比较差异
-                          </button>
+                            >
+                              比较差异
+                            </button>
+                          </div>
+                          {showComparison ? (
+                            <dl className="td-revision-comparison">
+                              <div>
+                                <dt>本地 revision</dt>
+                                <dd>{editingOccurrence.revision}</dd>
+                              </div>
+                              <div>
+                                <dt>服务器 revision</dt>
+                                <dd>
+                                  {rescheduleConflict.currentRevisions
+                                    ?.occurrence_revisions?.[
+                                    editingOccurrence.id
+                                  ] ?? '未知'}
+                                </dd>
+                              </div>
+                            </dl>
+                          ) : null}
                         </div>
-                        {showComparison ? (
-                          <dl className="td-revision-comparison">
-                            <div>
-                              <dt>本地 revision</dt>
-                              <dd>{editingOccurrence.revision}</dd>
-                            </div>
-                            <div>
-                              <dt>服务器 revision</dt>
-                              <dd>
-                                {rescheduleConflict.currentRevisions
-                                  ?.occurrence_revisions?.[
-                                  editingOccurrence.id
-                                ] ?? '未知'}
-                              </dd>
-                            </div>
-                          </dl>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {rescheduleError ? (
-                      <div className="td-inline-error" role="alert">
-                        {rescheduleError}
-                      </div>
-                    ) : null}
-                  </form>
-                ) : null}
-              </OccurrenceInspector>
-            ) : selectedTask ? (
-              <TaskDefinitionInspector
-                commandError={taskCommandError}
-                task={selectedTask}
-                project={selectedProject}
-                occurrences={selectedTaskOccurrences}
-                busy={commandBusy || !taskCommandsReady || selectedReadError}
-                onClose={() =>
-                  updateSearchParams({ occurrence_id: null, task_id: null })
-                }
-                onUpdate={(input) =>
-                  updateTask.mutateAsync({
-                    projectID: selectedTask.project_id,
-                    taskID: selectedTask.id,
-                    input: {
-                      ...input,
-                      expected_task_revision: selectedTask.revision,
-                      expected_schedule_revision:
-                        selectedTask.schedule_revision,
-                    },
-                  })
-                }
-                onPublish={() =>
-                  handleTaskCommand(() =>
-                    publishTask.mutateAsync(taskCommandVariables(selectedTask))
-                  )
-                }
-                onPause={() =>
-                  handleTaskCommand(() =>
-                    pauseTask.mutateAsync(taskCommandVariables(selectedTask))
-                  )
-                }
-                onResume={() =>
-                  handleTaskCommand(() =>
-                    resumeTask.mutateAsync(taskCommandVariables(selectedTask))
-                  )
-                }
-                onCancel={() =>
-                  handleTaskCommand(() =>
-                    cancelTask.mutateAsync(taskCommandVariables(selectedTask))
-                  )
-                }
-                onRestore={() =>
-                  handleTaskCommand(() =>
-                    restoreTask.mutateAsync(taskCommandVariables(selectedTask))
-                  )
-                }
-                onArchive={archiveSelectedTask}
-                onDelete={deleteSelectedTask}
-              />
-            ) : null}
-          </div>
-        </PlanningTabs>
-      </Card>
+                      ) : null}
+                      {rescheduleError ? (
+                        <div className="td-inline-error" role="alert">
+                          {rescheduleError}
+                        </div>
+                      ) : null}
+                    </form>
+                  ) : null}
+                </OccurrenceInspector>
+              ) : selectedTask ? (
+                <TaskDefinitionInspector
+                  commandError={taskCommandError}
+                  task={selectedTask}
+                  project={selectedProject}
+                  occurrences={selectedTaskOccurrences}
+                  busy={commandBusy || !taskCommandsReady || selectedReadError}
+                  onClose={() =>
+                    updateSearchParams({ occurrence_id: null, task_id: null })
+                  }
+                  onUpdate={(input) =>
+                    updateTask.mutateAsync({
+                      projectID: selectedTask.project_id,
+                      taskID: selectedTask.id,
+                      input: {
+                        ...input,
+                        expected_task_revision: selectedTask.revision,
+                        expected_schedule_revision:
+                          selectedTask.schedule_revision,
+                      },
+                    })
+                  }
+                  onPublish={() =>
+                    handleTaskCommand(() =>
+                      publishTask.mutateAsync(
+                        taskCommandVariables(selectedTask)
+                      )
+                    )
+                  }
+                  onPause={() =>
+                    handleTaskCommand(() =>
+                      pauseTask.mutateAsync(taskCommandVariables(selectedTask))
+                    )
+                  }
+                  onResume={() =>
+                    handleTaskCommand(() =>
+                      resumeTask.mutateAsync(taskCommandVariables(selectedTask))
+                    )
+                  }
+                  onCancel={() =>
+                    handleTaskCommand(() =>
+                      cancelTask.mutateAsync(taskCommandVariables(selectedTask))
+                    )
+                  }
+                  onRestore={() =>
+                    handleTaskCommand(() =>
+                      restoreTask.mutateAsync(
+                        taskCommandVariables(selectedTask)
+                      )
+                    )
+                  }
+                  onArchive={archiveSelectedTask}
+                  onDelete={deleteSelectedTask}
+                />
+              ) : null}
+            </div>
+          </PlanningTabs>
+        </Card>
+      </div>
     </section>
   )
 }

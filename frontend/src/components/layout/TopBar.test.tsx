@@ -73,6 +73,27 @@ describe('TopBar account menu', () => {
     expect(screen.getByText('regular@example.com')).toBeVisible()
   })
 
+  it('shows the admin destination only for admins and restores focus after Escape', async () => {
+    const profile = await getCurrentUser()
+    vi.mocked(getCurrentUser).mockResolvedValue({
+      ...profile,
+      user: { ...profile.user, role: 'admin' },
+    })
+    renderTopBar()
+    const user = userEvent.setup()
+    const trigger = screen.getByRole('button', { name: '更多' })
+    await user.click(trigger)
+    expect(
+      await screen.findByRole('link', { name: '账号管理' })
+    ).toHaveAttribute('href', '/admin/users')
+    await user.tab()
+    await user.keyboard('{Escape}')
+    expect(
+      screen.queryByRole('link', { name: '账号管理' })
+    ).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
   it('logs out from the avatar menu and returns to login', async () => {
     const user = userEvent.setup()
     renderTopBar()

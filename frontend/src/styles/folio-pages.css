@@ -1,0 +1,1078 @@
+/* Shared section layout. The directory and content scroll independently on desktop. */
+.workspace-shell.planning-theme .workspace-main:has(.folio-section) {
+  padding-inline: 0;
+  padding-top: 0;
+}
+.workspace-shell.planning-theme .planning-page.folio-section {
+  display: grid;
+  grid-template-columns: clamp(210px, 22vw, 342px) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+}
+@media (min-width: 821px) {
+  .workspace-shell.planning-theme .workspace-main:has(.folio-section) {
+    padding-bottom: 0;
+  }
+  .workspace-shell.planning-theme .planning-page.folio-section {
+    height: 100%;
+  }
+  .folio-content,
+  .folio-rail {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+.folio-content {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--folio-pad) 40px;
+}
+.workspace-shell .folio-section .folio-rail {
+  --thumb: clamp(34px, 3.35vw, 52px);
+  --rail-pad: clamp(12px, 1.6vw, 30px);
+  padding: clamp(26px, 2.6vw, 46px) var(--rail-pad);
+  min-width: 0;
+  min-height: 0;
+  background: #fcf9f4;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--foreground);
+}
+.workspace-shell .folio-section .folio-rail h2 {
+  margin: 0 0 20px;
+  padding: 0 10px;
+  font: 800 clamp(22px, 1.95vw, 30px)/1.35 var(--display);
+  color: var(--foreground);
+}
+.workspace-shell .folio-section .section-cover {
+  min-height: clamp(142px, 12vw, 204px);
+  padding: 20px var(--folio-pad);
+  gap: 6px;
+}
+.workspace-shell .folio-section .section-cover h1 {
+  margin: 0;
+  font: 800 var(--folio-title)/1.28 var(--display);
+  color: var(--foreground);
+}
+.section-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--secondary-foreground);
+  font-size: 16px;
+}
+.folio-section .section-subtitle [data-slot='native-select-wrapper'] {
+  max-width: 54%;
+}
+.folio-section .section-subtitle select {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  height: 32px;
+  padding-block: 0;
+  padding-left: 0;
+  font-size: 16px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.folio-section .section-subtitle select:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.folio-section .folio-rail :is(.calendar-projects, section) > button,
+.folio-section .task-projects > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 10px;
+  min-height: 46px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 550;
+  text-align: left;
+  color: var(--secondary-foreground);
+  overflow-wrap: anywhere;
+  transition: background 0.14s;
+}
+.folio-section .folio-rail button:hover {
+  background: #f3eee7;
+}
+.folio-section .folio-rail button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--primary);
+}
+.task-projects button + button {
+  margin-top: 7px;
+}
+.task-projects button > svg {
+  width: var(--thumb);
+  height: 22px;
+  flex-shrink: 0;
+}
+.task-projects button strong {
+  display: block;
+  font: 750 clamp(16px, 1.4vw, 22px)/1.4 var(--display);
+}
+.task-projects button small {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  display: block;
+  margin-top: 3px;
+}
+.workspace-shell .folio-section :is(.task-journal-main, .notes-workspace) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  background: transparent;
+  min-width: 0;
+}
+.folio-section .planning-tab-scroll {
+  padding-inline: 0;
+}
+.task-journal .folio-tab-bar .planning-tabs {
+  gap: clamp(2px, 0.5vw, 12px);
+}
+.task-journal .folio-tab-bar .planning-tabs [data-slot='tabs-trigger'] {
+  padding-inline: 7px;
+  min-height: 62px;
+}
+.task-journal .planning-filters {
+  align-items: center;
+  padding: 19px 0 8px;
+  gap: 12px;
+}
+.task-journal .planning-filters label {
+  flex-direction: row;
+  gap: 8px;
+  font-size: 14px;
+  align-items: center;
+}
+.task-journal .planning-filters select {
+  min-width: 82px;
+  font-size: 14px;
+  border-color: var(--border);
+}
+.task-count-help {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  margin: 0;
+}
+.workspace-shell .folio-section .td-list-canvas {
+  padding: 0;
+  min-width: 0;
+}
+.task-day h2 {
+  margin: 26px 0 0;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--border);
+  font: 800 clamp(21px, 1.85vw, 30px)/1.4 var(--display);
+  color: var(--foreground);
+}
+.task-day h2 span {
+  margin-right: 14px;
+  color: var(--primary);
+}
+.workspace-shell
+  .task-day
+  :is(.td-occurrence-row, .td-occurrence-collection-toggle) {
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  min-height: 80px;
+  padding-block: 13px;
+}
+.workspace-shell
+  .task-day
+  :is(.td-occurrence-copy, .td-occurrence-collection-copy)
+  strong {
+  font-size: clamp(17px, 1.35vw, 21px);
+  line-height: 1.5;
+  font-weight: 580;
+  color: var(--foreground);
+}
+.workspace-shell .task-day :is(.td-occurrence-meta, .td-occurrence-schedule) {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.workspace-shell .task-day .td-completion-control svg {
+  width: 22px;
+  height: 22px;
+}
+.workspace-shell .task-day .td-status {
+  font-size: 12px;
+}
+.workspace-shell .task-day .td-occurrence-row.is-selected {
+  border-radius: 8px;
+  box-shadow: none;
+}
+@media (min-width: 1181px) {
+  .workspace-shell .task-day .td-occurrence-row {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(105px, 0.38fr) 76px 32px;
+  }
+}
+/* Project dots, calendar events and their active filters share a color. */
+.calendar-v2-page [data-tone='blue'] {
+  --mark: #4175df;
+  --wash: #e8f0ff;
+  --ink: #1c4398;
+}
+.calendar-v2-page [data-tone='clay'] {
+  --mark: #d87b47;
+  --wash: #fff0e4;
+  --ink: #91431d;
+}
+.calendar-v2-page [data-tone='sage'] {
+  --mark: #479a76;
+  --wash: #e2f4eb;
+  --ink: #24634b;
+}
+.calendar-v2-page [data-tone='violet'] {
+  --mark: #8f6dd8;
+  --wash: #f2edff;
+  --ink: #5c399b;
+}
+.calendar-v2-page [data-tone='gold'] {
+  --mark: #bd8b25;
+  --wash: #fff6d8;
+  --ink: #795312;
+}
+.calendar-v2-page [data-tone='teal'] {
+  --mark: #369ca5;
+  --wash: #e3f5f7;
+  --ink: #185965;
+}
+.workspace-shell .folio-section .mini-calendar > div:first-child {
+  display: flex;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.workspace-shell .folio-section .mini-calendar h2 {
+  flex: 1;
+  margin: 0;
+  padding: 0 0 0 6px;
+  font-variant-numeric: lining-nums;
+}
+.mini-calendar button,
+.mini-days span {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  border-radius: 8px;
+}
+.mini-calendar button {
+  min-width: 0;
+  width: 32px;
+}
+.mini-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 4px;
+}
+.mini-days span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.mini-days button {
+  width: 100%;
+  font-size: 14px;
+  aspect-ratio: 1;
+  font-variant-numeric: tabular-nums;
+}
+.mini-days button[data-muted='true'] {
+  color: #8b8c95;
+}
+.mini-days button[data-in-range='true'] {
+  background: var(--accent);
+  border-radius: 0;
+}
+.mini-days button[aria-current='date'] {
+  color: var(--primary);
+  font-weight: 700;
+}
+.folio-section .mini-days button[aria-pressed='true'] {
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+}
+.folio-section .mini-days button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.calendar-projects {
+  margin-block: 24px;
+  padding-block: 24px;
+  border-block: 1px solid var(--border);
+}
+.workspace-shell .folio-section .calendar-projects h2 {
+  font-size: 21px;
+  margin-bottom: 12px;
+}
+.calendar-projects button i {
+  height: 11px;
+  width: 11px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mark);
+  margin-inline: 3px;
+}
+.calendar-projects button svg:last-child {
+  margin-left: auto;
+  flex: none;
+}
+.workspace-shell .folio-section .calendar-v2-timezone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  min-width: 0;
+}
+.workspace-shell
+  .folio-section
+  .calendar-directory
+  .calendar-v2-timezone-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.workspace-shell .folio-section .calendar-v2-timezone select {
+  width: 100%;
+  max-width: 100%;
+  font-size: 14px;
+  height: 36px;
+  padding-right: 30px;
+}
+.workspace-shell .calendar-v2-page .section-cover {
+  background-image:
+    linear-gradient(
+      90deg,
+      var(--paper) 1%,
+      rgb(251 247 241 / 94%) 32%,
+      transparent 58%
+    ),
+    url('../assets/projects/mountain.webp');
+}
+.workspace-shell .folio-section .calendar-v2-period-status {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  display: inline-flex;
+  gap: 8px;
+}
+.workspace-shell .folio-section .calendar-v2-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+  border: 0;
+  min-width: 0;
+  width: 100%;
+  box-shadow: none;
+}
+.workspace-shell .folio-section .calendar-v2-toolbar > div {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.workspace-shell .folio-section .calendar-v2-toolbar button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 36px;
+  padding-inline: 10px;
+  border-radius: 7px;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.workspace-shell .folio-section .calendar-v2-view-switch button {
+  height: 32px;
+  background: transparent;
+  border: 0;
+}
+.workspace-shell
+  .folio-section
+  .calendar-v2-view-switch
+  button[aria-pressed='true'] {
+  color: var(--primary);
+  background: white;
+  box-shadow: 0 1px 4px #1423411a;
+}
+.workspace-shell .folio-section .calendar-v2-toolbar button.calendar-v2-create {
+  color: white;
+  background: var(--primary);
+}
+.workspace-shell
+  .folio-section
+  .calendar-v2-toolbar
+  button.calendar-v2-create:hover {
+  background: var(--accent-foreground);
+}
+.workspace-shell .folio-section .calendar-v2-shell {
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: auto;
+}
+.workspace-shell .folio-section .calendar-v2-week-head > strong {
+  font-size: 15px;
+  min-height: 64px;
+}
+.workspace-shell .folio-section .calendar-v2-week-head > strong span {
+  font-size: 13px;
+}
+.workspace-shell
+  .folio-section
+  [data-tone]
+  :is(.calendar-v2-entry, .calendar-v2-month-entry, .calendar-agenda-entry):not(
+    .is-done,
+    .is-blocked,
+    .is-skipped,
+    .is-cancelled
+  ) {
+  color: var(--ink);
+  background: var(--wash);
+  border: 0;
+  border-left: 3px solid var(--mark);
+  border-radius: 6px;
+}
+.workspace-shell
+  .folio-section
+  [data-tone]
+  :is(
+    .calendar-v2-entry,
+    .calendar-v2-month-entry,
+    .calendar-agenda-entry
+  ):hover {
+  filter: brightness(0.96);
+}
+.workspace-shell .folio-section .calendar-v2-entry :is(strong, span) {
+  color: inherit;
+}
+.workspace-shell
+  .folio-section
+  .calendar-v2-entry-frame[data-roomy='true']
+  > .calendar-v2-entry {
+  padding: 22px 5px 6px;
+}
+.workspace-shell
+  .folio-section
+  .calendar-v2-entry-frame[data-roomy='true']
+  strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workspace-shell .folio-section .calendar-v2-entry.is-time-block time {
+  color: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.workspace-shell .folio-section .calendar-v2-entry strong {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.workspace-shell .folio-section .calendar-v2-entry span {
+  font-size: 12px;
+}
+.folio-section .calendar-v2-time-grid,
+.folio-section .calendar-v2-time-section,
+.folio-section .calendar-v2-week-head,
+.folio-section .calendar-v2-all-day {
+  min-width: var(--calendar-week-min-width, 840px);
+}
+@media (min-width: 821px) and (max-width: 1180px) {
+  .workspace-shell .task-journal .planning-filters {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    gap: 10px;
+  }
+  .task-journal .planning-filter-summary {
+    grid-column: 1/-1;
+    grid-row: 2;
+    justify-content: start;
+    margin: 0;
+    min-height: 20px;
+  }
+  .task-journal .planning-filters > button {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .task-journal .planning-filters label {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .task-journal .planning-filters select {
+    min-width: 70px;
+  }
+  .workspace-shell .calendar-v2-page .section-subtitle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .workspace-shell .calendar-v2-page .section-cover {
+    background-image:
+      linear-gradient(
+        90deg,
+        var(--paper) 1%,
+        rgb(251 247 241 / 90%) 29%,
+        transparent 58%
+      ),
+      url('../assets/projects/mountain.webp');
+  }
+}
+@media (max-width: 1100px) {
+  .workspace-shell .folio-section .calendar-v2-workspace {
+    --calendar-week-min-width: 556px;
+    --calendar-day-min-width: 72px;
+  }
+  .workspace-shell .folio-section .calendar-v2-entry.is-time-block time {
+    font-size: 10px;
+    letter-spacing: -0.25px;
+  }
+  .workspace-shell
+    .folio-section
+    .calendar-v2-entry-frame[data-single-column='true'] {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 3px;
+  }
+  .workspace-shell
+    .folio-section
+    [data-single-column='true']
+    .calendar-v2-entry {
+    padding: 25px 4px 6px;
+    overflow: hidden;
+  }
+  .workspace-shell
+    .folio-section
+    [data-single-column='true']
+    .calendar-entry-complete-toggle {
+    position: absolute;
+    right: 1px;
+    top: 0;
+  }
+  .workspace-shell .folio-section [data-single-column='true'] strong {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  .workspace-shell .folio-section [data-single-column='true'] span {
+    display: none;
+  }
+  .workspace-shell .folio-section .calendar-v2-entry.is-time-block strong {
+    font-size: 12px;
+  }
+  .workspace-shell .folio-section .calendar-v2-week-head > strong {
+    font-size: 12px;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar > div {
+    gap: 3px;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar button {
+    padding-inline: 7px;
+    min-width: 32px;
+  }
+}
+/* Library and reading pane */
+.workspace-shell .folio-section .note-filter-panel section {
+  padding: 16px 0;
+  border-color: var(--border);
+}
+.workspace-shell .folio-section .note-filter-panel section h2 {
+  line-height: 1.4;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  margin: 0 0 8px;
+}
+.workspace-shell .folio-section .note-filter-panel .project-image {
+  width: 26px;
+  border-radius: 6px;
+}
+.workspace-shell .folio-section .note-filter-panel button > span {
+  gap: 10px;
+  white-space: normal;
+  color: inherit;
+  font-size: 15px;
+}
+.workspace-shell .folio-section .note-filter-panel button > span svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.workspace-shell .folio-section .note-filter-panel button.is-active {
+  background: var(--accent);
+  color: var(--primary);
+}
+.workspace-shell .folio-section .note-filter-panel button::before {
+  display: none;
+}
+.workspace-shell .folio-section .note-filter-panel em {
+  background: none;
+  color: inherit;
+  font-size: 13px;
+}
+.notes-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.notes-actions > :last-child {
+  margin-left: auto;
+}
+.workspace-shell .folio-section .notes-workspace {
+  display: grid;
+  grid-template-columns: minmax(290px, 39%) minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+.workspace-shell .folio-section .notes-list-panel {
+  border: 0;
+  border-right: 1px solid var(--border);
+  box-shadow: none;
+  padding-right: clamp(14px, 1.7vw, 30px);
+  border-radius: 0;
+  min-height: 55vh;
+}
+.workspace-shell .folio-section .notes-list-header {
+  padding: 16px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 0;
+  border: none;
+}
+.workspace-shell .folio-section .notes-list-header > div:first-child {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.workspace-shell .folio-section .notes-list-header > div:first-child span {
+  font: 800 22px/1.4 var(--display);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.workspace-shell .folio-section .notes-list-header > div:first-child strong {
+  font: 500 14px/1.4 system-ui;
+  color: var(--muted-foreground);
+}
+.workspace-shell .folio-section .note-tabs button {
+  font-size: 13px;
+  min-height: 30px;
+}
+.workspace-shell .folio-section .notes-search {
+  margin: 0 0 14px;
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+}
+.workspace-shell .folio-section .notes-search input {
+  font-size: 14px;
+}
+.workspace-shell .folio-section .note-card-list {
+  padding: 0;
+  gap: 6px;
+}
+.workspace-shell .folio-section .note-library-card {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0;
+}
+.workspace-shell .folio-section .note-library-card.is-selected {
+  background: var(--accent);
+  border-color: transparent;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.workspace-shell .folio-section .note-library-card::before {
+  display: none;
+}
+.workspace-shell .folio-section .note-library-select {
+  gap: 8px;
+  padding: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.workspace-shell .folio-section .note-row-heading {
+  padding-right: 18px;
+  gap: 6px;
+}
+.workspace-shell .folio-section .note-row-heading strong {
+  font: 750 clamp(17px, 1.4vw, 22px)/1.45 var(--display);
+  color: var(--foreground);
+}
+.workspace-shell .folio-section .is-selected .note-row-heading strong {
+  color: var(--primary);
+}
+.workspace-shell .folio-section .note-row-heading time {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.workspace-shell .folio-section .note-row-preview {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--secondary-foreground);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+}
+.workspace-shell .folio-section .note-row-meta {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.workspace-shell .folio-section .note-row-meta :is(i, em, small) {
+  font-size: 12px;
+  background: none;
+  color: var(--muted-foreground);
+  padding: 0;
+}
+.workspace-shell .folio-section .note-row-meta em {
+  color: var(--primary);
+}
+.workspace-shell .folio-section .note-detail-panel {
+  max-height: calc(100dvh - var(--folio-bar));
+  overflow-y: auto;
+  max-width: 880px;
+  margin-inline: auto;
+  width: 100%;
+  background: transparent;
+  position: sticky;
+  top: 0;
+  padding: clamp(20px, 2.1vw, 36px) 0 36px clamp(18px, 2.5vw, 48px);
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+.workspace-shell .folio-section .note-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-shell .folio-section .note-detail-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+.workspace-shell .folio-section .note-detail-kicker {
+  display: none;
+}
+.workspace-shell .folio-section .note-detail-heading h2 {
+  font: 800 clamp(24px, 2.15vw, 36px)/1.45 var(--display);
+  color: var(--foreground);
+}
+.workspace-shell .folio-section .note-detail-heading p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.workspace-shell .folio-section .note-detail-heading button {
+  background: var(--muted);
+  color: var(--secondary-foreground);
+  border: none;
+}
+.workspace-shell .folio-section .note-detail-heading button:hover {
+  color: var(--primary);
+  background: var(--accent);
+}
+.workspace-shell .folio-section .note-detail-body {
+  display: block;
+  max-height: none;
+  min-height: 160px;
+  overflow: visible;
+  font-size: clamp(16px, 1.2vw, 19px);
+  color: var(--secondary-foreground);
+  line-height: 1.95;
+  padding-block: 24px;
+  border-color: var(--border);
+}
+.workspace-shell .folio-section .note-properties h3 {
+  display: none;
+}
+.workspace-shell .folio-section .note-properties dl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.workspace-shell .folio-section .note-properties dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border: 0;
+  font-size: 13px;
+  padding: 0;
+}
+.workspace-shell .folio-section .note-properties :is(dt, dd) {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.workspace-shell .folio-section .note-edit-action {
+  font-size: 14px;
+  color: var(--primary);
+  background: var(--accent);
+  border: none;
+  align-self: start;
+  width: auto;
+  padding-inline: 16px;
+}
+.workspace-shell.planning-theme .planning-page.is-reading,
+.workspace-shell .is-reading .notes-workspace {
+  display: block;
+}
+.workspace-shell .is-reading :is(.notes-actions, .notes-list-panel) {
+  display: none;
+}
+.workspace-shell .is-reading .folio-content {
+  height: 100%;
+  background: #fffdf9;
+}
+.workspace-shell .is-reading .note-detail-panel {
+  max-height: none;
+  overflow: visible;
+  padding: clamp(36px, 4vw, 76px) 0;
+}
+.workspace-shell .is-reading .note-detail-body {
+  font-size: 19px;
+  line-height: 2;
+}
+@media (max-width: 1000px) {
+  .workspace-shell .folio-section .notes-workspace {
+    grid-template-columns: minmax(235px, 42%) minmax(0, 1fr);
+  }
+  .workspace-shell .folio-section .note-library-select {
+    padding: 10px;
+  }
+  .workspace-shell .folio-section .note-row-heading time {
+    display: none;
+  }
+  .workspace-shell .folio-section .note-detail-heading button {
+    width: 30px;
+    height: 30px;
+  }
+  .workspace-shell .folio-section .note-detail-heading h2 {
+    font-size: 22px;
+  }
+}
+@media (max-width: 820px) {
+  .workspace-shell.planning-theme .planning-page.folio-section {
+    display: block;
+  }
+  .workspace-shell .folio-section .section-cover {
+    min-height: 116px;
+    padding-block: 16px;
+    gap: 3px;
+  }
+  .workspace-shell
+    .folio-section
+    .section-cover:is([data-motif='arch'], [data-motif='leaf']) {
+    background-size:
+      cover,
+      64% auto;
+  }
+  .section-subtitle,
+  .folio-section .section-subtitle select {
+    font-size: 14px;
+  }
+  .workspace-shell .folio-section .task-projects {
+    display: none;
+  }
+  .task-journal .folio-tab-bar .planning-tabs [data-slot='tabs-trigger'] {
+    min-height: 46px;
+    font-size: 14px;
+  }
+  .task-journal .planning-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.25fr;
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .task-journal .planning-filters label {
+    align-items: stretch;
+    flex-direction: column;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .task-journal .planning-filters [data-slot='native-select-wrapper'] {
+    width: 100%;
+  }
+  .task-journal .planning-filters select {
+    width: 100%;
+    min-width: 0;
+    padding-left: 8px;
+    padding-right: 22px;
+    font-size: 13px;
+  }
+  .task-journal .planning-filters [data-slot='native-select-icon'] {
+    right: 6px;
+  }
+  .task-journal .planning-filter-summary {
+    grid-column: span 2;
+    margin: 0;
+    justify-content: start;
+    flex-wrap: wrap;
+    font-size: 12px;
+    gap: 0;
+  }
+  .task-journal .planning-filters > button {
+    padding-inline: 6px;
+  }
+  .task-count-help {
+    font-size: 11px;
+  }
+  .workspace-shell .task-day h2 {
+    margin-top: 18px;
+    font-size: 21px;
+  }
+  .workspace-shell .task-day :is(.td-occurrence-meta, .td-occurrence-schedule) {
+    font-size: 12px;
+  }
+  .workspace-shell
+    .task-day
+    :is(.td-occurrence-copy, .td-occurrence-collection-copy)
+    strong {
+    font-size: 16px;
+  }
+  .workspace-shell .calendar-v2-page .section-cover {
+    background-size: cover, cover;
+  }
+  .workspace-shell .folio-section .calendar-v2-period-status {
+    display: none;
+  }
+  .calendar-mobile-settings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .calendar-mobile-settings [data-slot='native-select-wrapper'] {
+    width: 100%;
+    min-width: 0;
+  }
+  .workspace-shell
+    .folio-section
+    .calendar-mobile-settings
+    .calendar-v2-timezone {
+    padding: 0;
+  }
+  .calendar-mobile-settings .calendar-v2-timezone-label {
+    display: none;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 8px;
+    padding: 10px 0;
+    position: static;
+  }
+  .workspace-shell
+    .folio-section
+    .calendar-v2-toolbar
+    .calendar-v2-view-switch {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .workspace-shell .folio-section .calendar-v2-view-switch button {
+    flex: 1;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar button {
+    font-size: 13px;
+    padding-inline: 6px;
+    min-width: 28px;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar button.is-icon {
+    width: 30px;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar .calendar-actions {
+    justify-content: flex-end;
+  }
+  .workspace-shell .folio-section .notes-workspace {
+    display: block;
+  }
+  .workspace-shell .folio-section .notes-list-panel {
+    border: 0;
+    min-height: 0;
+    padding-right: 0;
+  }
+  .workspace-shell .folio-section .note-row-heading time {
+    display: inline;
+  }
+  .notes-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    padding-block: 12px;
+    border: none;
+  }
+  .notes-actions button {
+    font-size: 13px;
+    gap: 4px;
+    width: 100%;
+    padding-inline: 4px;
+  }
+  .workspace-shell .folio-section .notes-filter-toggle {
+    width: 100%;
+    margin: 0;
+    justify-content: space-between;
+  }
+  .workspace-shell .folio-section .note-filter-panel {
+    position: static;
+    border: none;
+    border-radius: 12px;
+    padding: 16px;
+    margin: 8px 0;
+  }
+  .workspace-shell .folio-section .note-filter-panel > h2 {
+    display: none;
+  }
+  .workspace-panel-dialog .note-detail-panel .note-detail-body {
+    font-size: 16px;
+    line-height: 1.95;
+    color: var(--secondary-foreground);
+  }
+  .workspace-panel-dialog .note-detail-heading h2 {
+    font: 800 24px/1.4 var(--display);
+  }
+}
+@media (max-width: 365px) {
+  .workspace-shell .folio-section .calendar-actions button svg,
+  .notes-actions button svg {
+    display: none;
+  }
+  .workspace-shell .folio-section .calendar-v2-toolbar button {
+    min-width: 24px;
+    padding-inline: 4px;
+  }
+}

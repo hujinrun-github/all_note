@@ -1,4 +1,4 @@
-import { PlanningHeading } from '../components/planning/PlanningWorkspace'
+import { SectionCover } from '../components/planning/SectionCover'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { NativeSelect } from '../components/ui/native-select'
@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Circle,
   Globe2,
+  Layers3,
   Plus,
 } from 'lucide-react'
 
@@ -210,6 +211,10 @@ function scrollPageToTop() {
   document.body.scrollTop = 0
   const workspaceMain = document.querySelector<HTMLElement>('.workspace-main')
   if (workspaceMain) workspaceMain.scrollTop = 0
+  const content = document.querySelector<HTMLElement>(
+    '.calendar-v2-page .folio-content'
+  )
+  if (content) content.scrollTop = 0
 }
 
 function monthGridRange(value: string) {
@@ -449,6 +454,65 @@ function pendingEntry(item: OccurrenceV2): EditableEntry | null {
   }
 }
 
+const projectColors = ['blue', 'clay', 'sage', 'violet', 'gold', 'teal']
+
+function MiniCalendar({
+  anchor,
+  today,
+  dates,
+  onPick,
+}: {
+  anchor: string
+  today: string
+  dates: string[]
+  onPick: (date: string) => void
+}) {
+  const [month, setMonth] = useState(() => monthStartOf(anchor))
+  const range = monthGridRange(month)
+  return (
+    <section className="mini-calendar" aria-label="迷你月历">
+      <div>
+        <h2>
+          {month.slice(0, 4)} / {month.slice(5, 7)}
+        </h2>
+        <button
+          type="button"
+          aria-label="迷你月历上个月"
+          onClick={() => setMonth(addMonths(month, -1))}
+        >
+          <ChevronLeft size={18} />
+        </button>
+        <button
+          type="button"
+          aria-label="迷你月历下个月"
+          onClick={() => setMonth(addMonths(month, 1))}
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+      <div className="mini-days">
+        {calendarWeekdays.map((day) => (
+          <span key={day}>{day.slice(1)}</span>
+        ))}
+        {datesInRange(range.from, range.to).map((date) => (
+          <button
+            type="button"
+            key={date}
+            aria-label={'定位到' + date}
+            aria-current={date === today ? 'date' : undefined}
+            aria-pressed={date === anchor}
+            data-in-range={dates.includes(date)}
+            data-muted={monthStartOf(date) !== month}
+            onClick={() => onPick(date)}
+          >
+            {dayNumber(date)}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export default function CalendarV2({
   initialDate,
   initialTimezone = defaultTimezone(),
@@ -483,6 +547,18 @@ export default function CalendarV2({
     useState<CalendarCreateScheduleDefaults | null>(null)
 
   const projectsQuery = useProjects()
+  const [calendarProject, setCalendarProject] = useState('')
+  const projects = projectsQuery.data ?? []
+  const tones = new Map(
+    projects.map((project, index) => [
+      project.id,
+      projectColors[index % projectColors.length],
+    ])
+  )
+  function filterProject(id: string) {
+    closeEditor()
+    setCalendarProject(id)
+  }
   const showPending = calendarView === 'week' && pendingOpen && !selectedEntry
   const unscheduledQuery = useOccurrences(
     { scope: 'unscheduled' },
@@ -499,10 +575,15 @@ export default function CalendarV2({
       ...(overdueQuery.data ?? []),
     ]) {
       const entry = pendingEntry(item)
-      if (entry && movable(entry)) byID.set(entry.occurrence_id, entry)
+      if (
+        entry &&
+        movable(entry) &&
+        (!calendarProject || entry.project_id === calendarProject)
+      )
+        byID.set(entry.occurrence_id, entry)
     }
     return [...byID.values()]
-  }, [unscheduledQuery.data, overdueQuery.data])
+  }, [unscheduledQuery.data, overdueQuery.data, calendarProject])
   const onlyThis = useRescheduleOccurrenceMutation()
   const thisAndFollowing = useRescheduleThisAndFollowingMutation()
   const complete = useCompleteOccurrenceMutation()
@@ -560,10 +641,21 @@ export default function CalendarV2({
   })
   const visibleEntries = useMemo(
     () =>
-      (entriesQuery.data ?? []).filter(
-        (entry) => entry.timing_type !== 'unscheduled'
-      ),
-    [entriesQuery.data]
+      (entriesQuery.data ?? [])
+        .filter(
+          (entry) =>
+            entry.timing_type !== 'unscheduled' &&
+            (!calendarProject || entry.project_id === calendarProject)
+        )
+        .map((entry) =>
+          entry.timing_type === 'time_block' && entry.planned_start_at
+            ? {
+                ...entry,
+                planned_date: dateInTimezone(entry.planned_start_at, timezone),
+              }
+            : entry
+        ),
+    [entriesQuery.data, calendarProject, timezone]
   )
   const dateEntries = useMemo(
     () =>
@@ -747,7 +839,12 @@ export default function CalendarV2({
     const entry =
       visibleEntries.find((item) => item.occurrence_id === id) ??
       pendingEntries.find((item) => item.occurrence_id === id)
-    if (entry && movable(entry)) openEditor(entry, target)
+    if (
+      entry &&
+      movable(entry) &&
+      (!calendarProject || entry.project_id === calendarProject)
+    )
+      openEditor(entry, target)
   }
 
   function minuteAtPointer(
@@ -900,301 +997,265 @@ export default function CalendarV2({
     scrollPageToTop()
   }
 
+  const timezonePicker = (
+    <label className="calendar-v2-timezone">
+      <span className="calendar-v2-timezone-label">
+        <Globe2 size={14} aria-hidden="true" />
+        显示时区
+      </span>
+      <NativeSelect
+        value={timezone}
+        onChange={(event) => {
+          closeEditor()
+          setTimezone(event.target.value)
+        }}
+        aria-label="显示时区"
+      >
+        {timezoneOptions.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </NativeSelect>
+    </label>
+  )
   return (
     <section
-      className="td-page td-calendar-page calendar-v2-page planning-page"
+      className="td-page td-calendar-page calendar-v2-page planning-page folio-section"
       aria-labelledby="calendar-heading"
     >
-      <PlanningHeading
-        id="calendar-heading"
-        title="日历"
-        description="查看时间安排，创建日程或调整已有任务。"
-      >
-        <aside className="calendar-v2-controls" aria-label="日历显示设置">
-          <div className="calendar-v2-view-setting">
-            <span className="calendar-v2-control-label">
-              <strong>显示方式</strong>
-              <small>切换时间尺度</small>
-            </span>
-            <div
-              className="workspace-choice calendar-v2-view-switch"
-              role="group"
-              aria-label="日历视图"
+      {!mobile && (
+        <aside className="folio-rail calendar-directory" aria-label="日历侧栏">
+          <MiniCalendar
+            key={anchorDate}
+            anchor={anchorDate}
+            today={todayValue}
+            dates={
+              calendarView === 'week'
+                ? weekDates
+                : calendarView === 'agenda'
+                  ? agendaDates
+                  : []
+            }
+            onPick={drillIntoWeek}
+          />
+          <div
+            className="calendar-projects"
+            role="group"
+            aria-label="日历项目筛选"
+          >
+            <h2>项目筛选</h2>
+            <button
+              type="button"
+              aria-pressed={!calendarProject}
+              onClick={() => filterProject('')}
             >
-              {(
-                [
-                  ['agenda', '清单'],
-                  ['week', '周'],
-                  ['month', '月'],
-                  ['year', '年'],
-                ] as const
-              ).map(([view, label]) => (
-                <Button
-                  variant="ghost"
-                  key={view}
-                  type="button"
-                  aria-pressed={calendarView === view}
-                  onClick={() => changeCalendarView(view)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
+              <Layers3 size={17} aria-hidden="true" /> 全部项目{' '}
+              {!calendarProject && <Check size={16} />}
+            </button>
+            {projects.map((project) => (
+              <button
+                key={project.id}
+                data-tone={tones.get(project.id)}
+                type="button"
+                aria-pressed={calendarProject === project.id}
+                onClick={() => filterProject(project.id)}
+              >
+                <i aria-hidden="true" />
+                {project.name}
+                {calendarProject === project.id && <Check size={16} />}
+              </button>
+            ))}
           </div>
-          <label className="calendar-v2-timezone">
-            <span className="calendar-v2-timezone-label">
-              <Globe2 size={14} aria-hidden="true" />
-              显示时区
+          {timezonePicker}
+        </aside>
+      )}
+      <div className="folio-content">
+        <SectionCover id="calendar-heading" title="日历" motif="mountain">
+          <strong aria-live="polite">{periodTitle}</strong>
+          {entriesQuery.isFetching ? (
+            <span className="calendar-v2-period-status" role="status">
+              正在更新…
             </span>
+          ) : (
+            <span className="calendar-v2-period-status">
+              {visibleEntries.length} 项安排
+              <i aria-hidden="true" />
+              {timezoneOffsetLabel(timezone, anchorDate)}
+            </span>
+          )}
+        </SectionCover>
+        {mobile && (
+          <div className="calendar-mobile-settings">
             <NativeSelect
-              value={timezone}
-              onChange={(event) => {
-                closeEditor()
-                setTimezone(event.target.value)
-              }}
-              aria-label="显示时区"
+              aria-label="日历项目筛选"
+              value={calendarProject}
+              onChange={(event) => filterProject(event.target.value)}
             >
-              {timezoneOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
+              <option value="">全部项目</option>
+              {projects.map((project) => (
+                <option value={project.id} key={project.id}>
+                  {project.name}
                 </option>
               ))}
             </NativeSelect>
-          </label>
-        </aside>
-      </PlanningHeading>
-
-      <div
-        className={`calendar-v2-workspace ${selectedEntry ? 'has-editor' : showPending ? 'has-pending' : ''}`}
-        onDragEnd={() => setDropPreview(null)}
-      >
-        <Card
-          className={`calendar-v2-shell is-${calendarView}-view gap-0 py-0 shadow-none`}
-        >
-          <div className="calendar-v2-toolbar">
-            <div className="calendar-v2-navigation">
+            {timezonePicker}
+          </div>
+        )}
+        <div className="calendar-v2-toolbar">
+          <div className="calendar-v2-navigation">
+            <Button
+              variant="outline"
+              type="button"
+              className="is-icon"
+              onClick={() => navigatePeriod(-1)}
+              aria-label={`上一${periodName}`}
+              title={`上一${periodName}`}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              className="calendar-v2-today"
+              onClick={() => {
+                closeEditor()
+                setAnchorDate(todayValue)
+              }}
+            >
+              今天
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              className="is-icon"
+              onClick={() => navigatePeriod(1)}
+              aria-label={`下一${periodName}`}
+              title={`下一${periodName}`}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </Button>
+          </div>
+          <div
+            className="workspace-choice calendar-v2-view-switch"
+            role="group"
+            aria-label="日历视图"
+          >
+            {(
+              [
+                ['agenda', '清单'],
+                ['week', '周'],
+                ['month', '月'],
+                ['year', '年'],
+              ] as const
+            ).map(([view, label]) => (
               <Button
-                variant="outline"
+                variant="ghost"
+                key={view}
                 type="button"
-                className="is-icon"
-                onClick={() => navigatePeriod(-1)}
-                aria-label={`上一${periodName}`}
-                title={`上一${periodName}`}
+                aria-pressed={calendarView === view}
+                onClick={() => changeCalendarView(view)}
               >
-                <ChevronLeft size={16} aria-hidden="true" />
+                {label}
               </Button>
+            ))}
+          </div>
+          <div className="calendar-actions">
+            {calendarView === 'week' ? (
               <Button
                 variant="outline"
                 type="button"
-                className="calendar-v2-today"
+                aria-expanded={showPending}
+                aria-controls={
+                  showPending ? 'calendar-pending-tasks' : undefined
+                }
                 onClick={() => {
                   closeEditor()
-                  setAnchorDate(todayValue)
+                  setPendingOpen(!showPending)
                 }}
               >
-                今天
+                <CalendarClock data-icon="inline-start" aria-hidden="true" />
+                待安排
               </Button>
-              <Button
-                variant="outline"
-                type="button"
-                className="is-icon"
-                onClick={() => navigatePeriod(1)}
-                aria-label={`下一${periodName}`}
-                title={`下一${periodName}`}
-              >
-                <ChevronRight size={16} aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                className="calendar-v2-create"
-                onClick={() => openCreateSchedule({ startsOn: anchorDate })}
-              >
-                <Plus size={15} aria-hidden="true" />
-                新增日程
-              </Button>
-              {calendarView === 'week' ? (
-                <Button
-                  variant="outline"
-                  type="button"
-                  aria-expanded={showPending}
-                  aria-controls={
-                    showPending ? 'calendar-pending-tasks' : undefined
-                  }
-                  onClick={() => {
-                    closeEditor()
-                    setPendingOpen(!showPending)
-                  }}
-                >
-                  <CalendarClock data-icon="inline-start" aria-hidden="true" />
-                  待安排
-                </Button>
-              ) : null}
-            </div>
-            <strong aria-live="polite">{periodTitle}</strong>
-            {entriesQuery.isFetching ? (
-              <span className="calendar-v2-period-status" role="status">
-                正在更新…
-              </span>
-            ) : (
-              <span className="calendar-v2-period-status">
-                {visibleEntries.length} 项安排
-                <i aria-hidden="true" />
-                {timezoneOffsetLabel(timezone, anchorDate)}
-              </span>
-            )}
+            ) : null}
+            <Button
+              type="button"
+              className="calendar-v2-create"
+              onClick={() => openCreateSchedule({ startsOn: anchorDate })}
+            >
+              <Plus size={15} aria-hidden="true" />
+              新增日程
+            </Button>
           </div>
+        </div>
+        <div
+          className={`calendar-v2-workspace ${selectedEntry ? 'has-editor' : showPending ? 'has-pending' : ''}`}
+          onDragEnd={() => setDropPreview(null)}
+        >
+          <Card
+            className={`calendar-v2-shell is-${calendarView}-view gap-0 py-0 shadow-none`}
+          >
+            {completionError ? (
+              <div className="td-inline-error" role="alert">
+                {completionError}
+              </div>
+            ) : null}
 
-          {completionError ? (
-            <div className="td-inline-error" role="alert">
-              {completionError}
-            </div>
-          ) : null}
-
-          {entriesQuery.isError ? (
-            <div className="td-inline-error" role="alert">
-              日历加载失败，请稍后重试。
-            </div>
-          ) : calendarView === 'agenda' ? (
-            <div className="calendar-agenda" aria-label="日程清单">
-              {agendaDates.map((date) => {
-                const entries = entriesByDate.get(date) ?? []
-                return (
-                  <section
-                    key={date}
-                    className={`calendar-agenda-day ${date === todayValue ? 'is-today' : ''}`}
-                  >
-                    <header>
-                      <div>
-                        <time dateTime={date}>{formatDate(date)}</time>
-                        <span>
-                          {date === todayValue ? '今天' : formatWeekday(date)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`在${date}添加日程`}
-                        onClick={() => openCreateSchedule({ startsOn: date })}
-                      >
-                        <Plus aria-hidden="true" />
-                      </button>
-                    </header>
-                    {entries.map((entry) => (
-                      <div
-                        className="calendar-agenda-entry-frame"
-                        key={entry.occurrence_id}
-                      >
+            {entriesQuery.isError ? (
+              <div className="td-inline-error" role="alert">
+                日历加载失败，请稍后重试。
+              </div>
+            ) : calendarView === 'agenda' ? (
+              <div className="calendar-agenda" aria-label="日程清单">
+                {agendaDates.map((date) => {
+                  const entries = entriesByDate.get(date) ?? []
+                  return (
+                    <section
+                      key={date}
+                      className={`calendar-agenda-day ${date === todayValue ? 'is-today' : ''}`}
+                    >
+                      <header>
+                        <div>
+                          <time dateTime={date}>{formatDate(date)}</time>
+                          <span>
+                            {date === todayValue ? '今天' : formatWeekday(date)}
+                          </span>
+                        </div>
                         <button
                           type="button"
-                          className={`calendar-agenda-entry is-${entry.execution_status}`}
-                          aria-label={`编辑日程：${entry.task_title}`}
-                          onClick={() => openEditor(entry)}
+                          aria-label={`在${date}添加日程`}
+                          onClick={() => openCreateSchedule({ startsOn: date })}
                         >
-                          <time>
-                            {entry.timing_type === 'date'
-                              ? '全天'
-                              : formatTime(entry.planned_start_at!, timezone)}
-                          </time>
-                          <span>
-                            <strong>{entry.task_title}</strong>
-                            <small>
-                              {entry.timing_type === 'date'
-                                ? allDayRangeLabel(entry)
-                                : `至 ${formatTime(entry.planned_end_at!, timezone)}`}
-                              {entry.location ? ` · ${entry.location}` : ''}
-                            </small>
-                          </span>
-                          <ChevronRight aria-hidden="true" />
+                          <Plus aria-hidden="true" />
                         </button>
-                        <CalendarEntryCompletionButton
-                          entry={entry}
-                          pending={complete.isPending}
-                          onComplete={() => void completeEntry(entry)}
-                        />
-                      </div>
-                    ))}
-                    {entries.length === 0 && (
-                      <p>
-                        {entriesQuery.isLoading
-                          ? '正在加载…'
-                          : '暂无安排，留一点时间给自己。'}
-                      </p>
-                    )}
-                  </section>
-                )
-              })}
-            </div>
-          ) : calendarView === 'week' ? (
-            <>
-              <div className="calendar-v2-week-head" aria-hidden="true">
-                <span />
-                {weekDates.map((date) => (
-                  <strong
-                    className={date === todayValue ? 'is-today' : undefined}
-                    key={date}
-                  >
-                    <span>{formatWeekday(date)}</span>
-                    {formatDate(date)}
-                  </strong>
-                ))}
-              </div>
-
-              <section
-                className="calendar-v2-all-day"
-                role="region"
-                aria-label="全天安排"
-              >
-                <strong className="calendar-v2-lane-label">全天</strong>
-                <div
-                  className="calendar-v2-all-day-grid"
-                  style={
-                    {
-                      '--calendar-all-day-rows': allDayLayout.rowCount,
-                    } as CSSProperties
-                  }
-                >
-                  {weekDates.map((date) => (
-                    <div
-                      key={date}
-                      className="calendar-v2-drop-day"
-                      onDragOver={allowDrop}
-                      onDrop={(event) =>
-                        handleDrop(event, { date, allDay: true })
-                      }
-                      aria-hidden="true"
-                    />
-                  ))}
-                  {allDayLayout.entries.map(
-                    ({ entry, startIndex, endIndex, row }) => {
-                      const exclusiveEnd =
-                        entry.all_day_end_date ||
-                        addDays(entry.planned_date!, 1)
-                      return (
+                      </header>
+                      {entries.map((entry) => (
                         <div
+                          className="calendar-agenda-entry-frame"
+                          data-tone={tones.get(entry.project_id)}
                           key={entry.occurrence_id}
-                          className="calendar-v2-entry-frame is-all-day"
-                          style={
-                            {
-                              '--calendar-column-start': startIndex + 1,
-                              '--calendar-column-end': endIndex + 1,
-                              '--calendar-row': row,
-                            } as CSSProperties
-                          }
                         >
                           <button
                             type="button"
-                            className={`calendar-v2-entry is-all-day is-${entry.execution_status}`}
-                            title={entry.task_title}
-                            data-exclusive-end={exclusiveEnd}
-                            data-calendar-row={row}
-                            draggable={movable(entry)}
-                            onDragStart={(event) =>
-                              handleDragStart(event, entry)
-                            }
-                            onClick={() => openEditor(entry)}
+                            className={`calendar-agenda-entry is-${entry.execution_status}`}
                             aria-label={`编辑日程：${entry.task_title}`}
+                            onClick={() => openEditor(entry)}
                           >
-                            <strong>{entry.task_title}</strong>
-                            <span>{allDayRangeLabel(entry)}</span>
+                            <time>
+                              {entry.timing_type === 'date'
+                                ? '全天'
+                                : formatTime(entry.planned_start_at!, timezone)}
+                            </time>
+                            <span>
+                              <strong>{entry.task_title}</strong>
+                              <small>
+                                {entry.timing_type === 'date'
+                                  ? allDayRangeLabel(entry)
+                                  : `至 ${formatTime(entry.planned_end_at!, timezone)}`}
+                                {entry.location ? ` · ${entry.location}` : ''}
+                              </small>
+                            </span>
+                            <ChevronRight aria-hidden="true" />
                           </button>
                           <CalendarEntryCompletionButton
                             entry={entry}
@@ -1202,238 +1263,83 @@ export default function CalendarV2({
                             onComplete={() => void completeEntry(entry)}
                           />
                         </div>
-                      )
-                    }
-                  )}
-                  {allDayLayout.entries.length === 0 ? (
-                    <p className="calendar-v2-empty-lane">本周没有全天安排</p>
-                  ) : null}
-                </div>
-              </section>
-
-              <section
-                className="calendar-v2-time-section"
-                role="region"
-                aria-label="时间安排"
-              >
-                {!hasEarly ? (
-                  <Button
-                    variant="ghost"
-                    className="calendar-v2-fold"
-                    type="button"
-                    aria-expanded={showEarly}
-                    aria-controls="calendar-week-time-grid"
-                    onClick={() => setShowEarly((current) => !current)}
-                  >
-                    <ChevronRight data-icon="inline-start" aria-hidden="true" />
-                    凌晨 00:00–07:00
-                  </Button>
-                ) : null}
-                <div
-                  id="calendar-week-time-grid"
-                  className="calendar-v2-time-grid"
-                  style={
-                    {
-                      '--calendar-range-minutes': timelineEnd - timelineStart,
-                    } as CSSProperties
-                  }
-                >
-                  <div className="calendar-v2-hour-axis" aria-hidden="true">
-                    {Array.from(
-                      { length: (timelineEnd - timelineStart) / 60 },
-                      (_, index) => (
-                        <span key={index}>
-                          {timeInputValue(timelineStart + index * 60)}
-                        </span>
-                      )
-                    )}
-                  </div>
-                  {weekDates.map((date) => (
-                    <div
-                      key={date}
-                      className={`calendar-v2-time-column ${date === todayValue ? 'is-today' : ''}`}
-                      onDragOver={(event) => {
-                        if (!allowDrop(event)) return
-                        const minute = minuteAtPointer(
-                          event,
-                          timelineStart,
-                          timelineEnd
-                        )
-                        setDropPreview((current) =>
-                          current?.date === date && current.minute === minute
-                            ? current
-                            : { date, minute }
-                        )
-                      }}
-                      onDragLeave={(event) => {
-                        if (
-                          !(event.relatedTarget instanceof Node) ||
-                          !event.currentTarget.contains(event.relatedTarget)
-                        ) {
-                          setDropPreview(null)
-                        }
-                      }}
-                      onDrop={(event) =>
-                        handleDrop(event, {
-                          date,
-                          minute: minuteAtPointer(
-                            event,
-                            timelineStart,
-                            timelineEnd
-                          ),
-                        })
-                      }
-                    >
-                      {Array.from(
-                        {
-                          length:
-                            (timelineEnd - timelineStart) /
-                            defaultScheduleDuration,
-                        },
-                        (_, index) => {
-                          const minute =
-                            timelineStart + index * defaultScheduleDuration
-                          const time = timeInputValue(minute)
-                          return (
-                            <button
-                              key={minute}
-                              type="button"
-                              className="calendar-v2-create-slot"
-                              style={
-                                {
-                                  '--calendar-slot-minute':
-                                    minute - timelineStart,
-                                } as CSSProperties
-                              }
-                              aria-label={`新增日程：${formatDate(date)} ${time}`}
-                              title={`${time} 新增日程`}
-                              onClick={() =>
-                                openCreateSchedule(
-                                  createCalendarSlotDefaults(date, minute)
-                                )
-                              }
-                            >
-                              <span aria-hidden="true">＋ 新增</span>
-                            </button>
-                          )
-                        }
+                      ))}
+                      {entries.length === 0 && (
+                        <p>
+                          {entriesQuery.isLoading
+                            ? '正在加载…'
+                            : '暂无安排，留一点时间给自己。'}
+                        </p>
                       )}
-                      {timedByDate.get(date)?.map(({ entry, start, end }) => {
+                    </section>
+                  )
+                })}
+              </div>
+            ) : calendarView === 'week' ? (
+              <>
+                <div className="calendar-v2-week-head" aria-hidden="true">
+                  <span />
+                  {weekDates.map((date) => (
+                    <strong
+                      className={date === todayValue ? 'is-today' : undefined}
+                      key={date}
+                    >
+                      <span>{formatWeekday(date)}</span>
+                      {formatDate(date)}
+                    </strong>
+                  ))}
+                </div>
+
+                <section
+                  className="calendar-v2-all-day"
+                  role="region"
+                  aria-label="全天安排"
+                >
+                  <strong className="calendar-v2-lane-label">全天</strong>
+                  <div
+                    className="calendar-v2-all-day-grid"
+                    style={
+                      {
+                        '--calendar-all-day-rows': allDayLayout.rowCount,
+                      } as CSSProperties
+                    }
+                  >
+                    {weekDates.map((date) => (
+                      <div
+                        key={date}
+                        className="calendar-v2-drop-day"
+                        onDragOver={allowDrop}
+                        onDrop={(event) =>
+                          handleDrop(event, { date, allDay: true })
+                        }
+                        aria-hidden="true"
+                      />
+                    ))}
+                    {allDayLayout.entries.map(
+                      ({ entry, startIndex, endIndex, row }) => {
+                        const exclusiveEnd =
+                          entry.all_day_end_date ||
+                          addDays(entry.planned_date!, 1)
                         return (
                           <div
                             key={entry.occurrence_id}
-                            className="calendar-v2-entry-frame is-time-block"
+                            className="calendar-v2-entry-frame is-all-day"
+                            data-single-column={endIndex - startIndex === 1}
+                            data-tone={tones.get(entry.project_id)}
                             style={
                               {
-                                '--calendar-start-minute':
-                                  start - timelineStart,
-                                '--calendar-duration-minute': end - start,
+                                '--calendar-column-start': startIndex + 1,
+                                '--calendar-column-end': endIndex + 1,
+                                '--calendar-row': row,
                               } as CSSProperties
                             }
                           >
                             <button
+                              type="button"
+                              className={`calendar-v2-entry is-all-day is-${entry.execution_status}`}
                               title={entry.task_title}
-                              type="button"
-                              className={`calendar-v2-entry is-time-block is-${entry.execution_status}`}
-                              draggable={movable(entry)}
-                              onDragStart={(event) =>
-                                handleDragStart(event, entry)
-                              }
-                              onDragEnd={() => setDropPreview(null)}
-                              onClick={() => openEditor(entry)}
-                              aria-label={`编辑日程：${entry.task_title}，${formatDate(date)} ${timeInputValue(start)}`}
-                            >
-                              <time>
-                                {timeInputValue(start)}–{timeInputValue(end)}
-                              </time>
-                              <strong>{entry.task_title}</strong>
-                            </button>
-                            <CalendarEntryCompletionButton
-                              entry={entry}
-                              pending={complete.isPending}
-                              onComplete={() => void completeEntry(entry)}
-                            />
-                          </div>
-                        )
-                      })}
-                      {dropPreview?.date === date &&
-                      dropPreview.minute >= timelineStart &&
-                      dropPreview.minute < timelineEnd ? (
-                        <div
-                          aria-hidden="true"
-                          className="calendar-v2-drop-preview"
-                          style={
-                            {
-                              '--calendar-slot-minute':
-                                dropPreview.minute - timelineStart,
-                            } as CSSProperties
-                          }
-                        >
-                          {timeInputValue(dropPreview.minute)}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-                {!hasLate ? (
-                  <Button
-                    variant="ghost"
-                    className="calendar-v2-fold"
-                    type="button"
-                    aria-expanded={showLate}
-                    aria-controls="calendar-week-time-grid"
-                    onClick={() => setShowLate((current) => !current)}
-                  >
-                    <ChevronRight data-icon="inline-start" aria-hidden="true" />
-                    深夜 22:00–24:00
-                  </Button>
-                ) : null}
-              </section>
-            </>
-          ) : calendarView === 'month' ? (
-            <section
-              className="calendar-v2-month-view"
-              role="grid"
-              aria-label={`${periodTitle}日历`}
-            >
-              <div className="calendar-v2-month-weekdays" role="row">
-                {calendarWeekdays.map((weekday) => (
-                  <span key={weekday} role="columnheader">
-                    {weekday}
-                  </span>
-                ))}
-              </div>
-              <div className="calendar-v2-month-grid">
-                {monthDates.map((date) => {
-                  const dayEntries = entriesByDate.get(date) ?? []
-                  const isCurrentMonth =
-                    date.slice(0, 7) === monthStart.slice(0, 7)
-                  const isToday = date === todayValue
-                  return (
-                    <div
-                      key={date}
-                      className={`calendar-v2-month-day ${
-                        isCurrentMonth ? '' : 'is-outside'
-                      } ${isToday ? 'is-today' : ''}`}
-                      role="gridcell"
-                      onDragOver={allowDrop}
-                      onDrop={(event) => handleDrop(event, { date })}
-                    >
-                      <header>
-                        <time dateTime={date}>{dayNumber(date)}</time>
-                        {dayEntries.length > 0 ? (
-                          <span>{dayEntries.length} 项</span>
-                        ) : null}
-                      </header>
-                      <div className="calendar-v2-month-entries">
-                        {dayEntries.slice(0, 3).map((entry) => (
-                          <div
-                            className="calendar-v2-month-entry-frame"
-                            key={`${date}-${entry.occurrence_id}`}
-                          >
-                            <button
-                              type="button"
-                              className={`calendar-v2-month-entry is-${entry.timing_type} is-${entry.execution_status}`}
+                              data-exclusive-end={exclusiveEnd}
+                              data-calendar-row={row}
                               draggable={movable(entry)}
                               onDragStart={(event) =>
                                 handleDragStart(event, entry)
@@ -1441,15 +1347,8 @@ export default function CalendarV2({
                               onClick={() => openEditor(entry)}
                               aria-label={`编辑日程：${entry.task_title}`}
                             >
-                              {entry.timing_type === 'time_block' &&
-                              entry.planned_start_at ? (
-                                <time>
-                                  {formatTime(entry.planned_start_at, timezone)}
-                                </time>
-                              ) : (
-                                <i aria-hidden="true" />
-                              )}
-                              <span>{entry.task_title}</span>
+                              <strong>{entry.task_title}</strong>
+                              <span>{allDayRangeLabel(entry)}</span>
                             </button>
                             <CalendarEntryCompletionButton
                               entry={entry}
@@ -1457,367 +1356,642 @@ export default function CalendarV2({
                               onComplete={() => void completeEntry(entry)}
                             />
                           </div>
-                        ))}
-                        {dayEntries.length > 3 ? (
-                          <span className="calendar-v2-more">
-                            还有 {dayEntries.length - 3} 项
+                        )
+                      }
+                    )}
+                    {allDayLayout.entries.length === 0 ? (
+                      <p className="calendar-v2-empty-lane">本周没有全天安排</p>
+                    ) : null}
+                  </div>
+                </section>
+
+                <section
+                  className="calendar-v2-time-section"
+                  role="region"
+                  aria-label="时间安排"
+                >
+                  {!hasEarly ? (
+                    <Button
+                      variant="ghost"
+                      className="calendar-v2-fold"
+                      type="button"
+                      aria-expanded={showEarly}
+                      aria-controls="calendar-week-time-grid"
+                      onClick={() => setShowEarly((current) => !current)}
+                    >
+                      <ChevronRight
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      凌晨 00:00–07:00
+                    </Button>
+                  ) : null}
+                  <div
+                    id="calendar-week-time-grid"
+                    className="calendar-v2-time-grid"
+                    style={
+                      {
+                        '--calendar-range-minutes': timelineEnd - timelineStart,
+                      } as CSSProperties
+                    }
+                  >
+                    <div className="calendar-v2-hour-axis" aria-hidden="true">
+                      {Array.from(
+                        { length: (timelineEnd - timelineStart) / 60 },
+                        (_, index) => (
+                          <span key={index}>
+                            {timeInputValue(timelineStart + index * 60)}
                           </span>
+                        )
+                      )}
+                    </div>
+                    {weekDates.map((date) => (
+                      <div
+                        key={date}
+                        className={`calendar-v2-time-column ${date === todayValue ? 'is-today' : ''}`}
+                        onDragOver={(event) => {
+                          if (!allowDrop(event)) return
+                          const minute = minuteAtPointer(
+                            event,
+                            timelineStart,
+                            timelineEnd
+                          )
+                          setDropPreview((current) =>
+                            current?.date === date && current.minute === minute
+                              ? current
+                              : { date, minute }
+                          )
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            !(event.relatedTarget instanceof Node) ||
+                            !event.currentTarget.contains(event.relatedTarget)
+                          ) {
+                            setDropPreview(null)
+                          }
+                        }}
+                        onDrop={(event) =>
+                          handleDrop(event, {
+                            date,
+                            minute: minuteAtPointer(
+                              event,
+                              timelineStart,
+                              timelineEnd
+                            ),
+                          })
+                        }
+                      >
+                        {Array.from(
+                          {
+                            length:
+                              (timelineEnd - timelineStart) /
+                              defaultScheduleDuration,
+                          },
+                          (_, index) => {
+                            const minute =
+                              timelineStart + index * defaultScheduleDuration
+                            const time = timeInputValue(minute)
+                            return (
+                              <button
+                                key={minute}
+                                type="button"
+                                className="calendar-v2-create-slot"
+                                style={
+                                  {
+                                    '--calendar-slot-minute':
+                                      minute - timelineStart,
+                                  } as CSSProperties
+                                }
+                                aria-label={`新增日程：${formatDate(date)} ${time}`}
+                                title={`${time} 新增日程`}
+                                onClick={() =>
+                                  openCreateSchedule(
+                                    createCalendarSlotDefaults(date, minute)
+                                  )
+                                }
+                              >
+                                <span aria-hidden="true">＋ 新增</span>
+                              </button>
+                            )
+                          }
+                        )}
+                        {timedByDate.get(date)?.map(({ entry, start, end }) => {
+                          return (
+                            <div
+                              key={entry.occurrence_id}
+                              className="calendar-v2-entry-frame is-time-block"
+                              data-roomy={end - start >= 70}
+                              data-tone={tones.get(entry.project_id)}
+                              style={
+                                {
+                                  '--calendar-start-minute':
+                                    start - timelineStart,
+                                  '--calendar-duration-minute': end - start,
+                                } as CSSProperties
+                              }
+                            >
+                              <button
+                                title={entry.task_title}
+                                type="button"
+                                className={`calendar-v2-entry is-time-block is-${entry.execution_status}`}
+                                draggable={movable(entry)}
+                                onDragStart={(event) =>
+                                  handleDragStart(event, entry)
+                                }
+                                onDragEnd={() => setDropPreview(null)}
+                                onClick={() => openEditor(entry)}
+                                aria-label={`编辑日程：${entry.task_title}，${formatDate(date)} ${timeInputValue(start)}`}
+                              >
+                                <time>
+                                  {timeInputValue(start)}–{timeInputValue(end)}
+                                </time>
+                                <strong>{entry.task_title}</strong>
+                              </button>
+                              <CalendarEntryCompletionButton
+                                entry={entry}
+                                pending={complete.isPending}
+                                onComplete={() => void completeEntry(entry)}
+                              />
+                            </div>
+                          )
+                        })}
+                        {dropPreview?.date === date &&
+                        dropPreview.minute >= timelineStart &&
+                        dropPreview.minute < timelineEnd ? (
+                          <div
+                            aria-hidden="true"
+                            className="calendar-v2-drop-preview"
+                            style={
+                              {
+                                '--calendar-slot-minute':
+                                  dropPreview.minute - timelineStart,
+                              } as CSSProperties
+                            }
+                          >
+                            {timeInputValue(dropPreview.minute)}
+                          </div>
                         ) : null}
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          ) : (
-            <section
-              className="calendar-v2-year-view"
-              aria-label={`${periodTitle}总览`}
-            >
-              {yearMonthGrids.map(({ month, dates }) => (
-                <article className="calendar-v2-year-month" key={month}>
-                  <button
-                    type="button"
-                    className="calendar-v2-year-month-title"
-                    onClick={() => drillIntoMonth(month)}
-                    aria-label={`查看${formatMonthTitle(month)}`}
-                  >
-                    <strong>{parseLocalDate(month).getMonth() + 1}月</strong>
-                    <span>
-                      {entryCountByMonth.get(month.slice(0, 7)) ?? 0} 项
-                    </span>
-                  </button>
-                  <div className="calendar-v2-year-weekdays" aria-hidden="true">
-                    {calendarWeekdays.map((weekday) => (
-                      <span key={weekday}>{weekday.slice(1)}</span>
                     ))}
                   </div>
-                  <div className="calendar-v2-year-days">
-                    {dates.map((date) => {
-                      const isCurrentMonth =
-                        date.slice(0, 7) === month.slice(0, 7)
-                      const dayEntries = entriesByDate.get(date) ?? []
-                      if (!isCurrentMonth) {
-                        return <span key={date} aria-hidden="true" />
-                      }
-                      return (
-                        <button
-                          key={date}
-                          type="button"
-                          className={`${date === todayValue ? 'is-today' : ''} ${
-                            dayEntries.length > 0 ? 'has-entries' : ''
-                          }`}
-                          onClick={() => drillIntoWeek(date)}
-                          aria-label={`${formatMonthTitle(date)}${dayNumber(
-                            date
-                          )}日，${dayEntries.length}项安排`}
-                          title={
-                            dayEntries.length > 0
-                              ? dayEntries
-                                  .map((entry) => entry.task_title)
-                                  .join('、')
-                              : undefined
-                          }
-                        >
-                          {dayNumber(date)}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </article>
-              ))}
-            </section>
-          )}
-        </Card>
+                  {!hasLate ? (
+                    <Button
+                      variant="ghost"
+                      className="calendar-v2-fold"
+                      type="button"
+                      aria-expanded={showLate}
+                      aria-controls="calendar-week-time-grid"
+                      onClick={() => setShowLate((current) => !current)}
+                    >
+                      <ChevronRight
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      深夜 22:00–24:00
+                    </Button>
+                  ) : null}
+                </section>
+              </>
+            ) : calendarView === 'month' ? (
+              <section
+                className="calendar-v2-month-view"
+                role="grid"
+                aria-label={`${periodTitle}日历`}
+              >
+                <div className="calendar-v2-month-weekdays" role="row">
+                  {calendarWeekdays.map((weekday) => (
+                    <span key={weekday} role="columnheader">
+                      {weekday}
+                    </span>
+                  ))}
+                </div>
+                <div className="calendar-v2-month-grid">
+                  {monthDates.map((date) => {
+                    const dayEntries = entriesByDate.get(date) ?? []
+                    const isCurrentMonth =
+                      date.slice(0, 7) === monthStart.slice(0, 7)
+                    const isToday = date === todayValue
+                    return (
+                      <div
+                        key={date}
+                        className={`calendar-v2-month-day ${
+                          isCurrentMonth ? '' : 'is-outside'
+                        } ${isToday ? 'is-today' : ''}`}
+                        role="gridcell"
+                        onDragOver={allowDrop}
+                        onDrop={(event) => handleDrop(event, { date })}
+                      >
+                        <header>
+                          <time dateTime={date}>{dayNumber(date)}</time>
+                          {dayEntries.length > 0 ? (
+                            <span>{dayEntries.length} 项</span>
+                          ) : null}
+                        </header>
+                        <div className="calendar-v2-month-entries">
+                          {dayEntries.slice(0, 3).map((entry) => (
+                            <div
+                              className="calendar-v2-month-entry-frame"
+                              data-tone={tones.get(entry.project_id)}
+                              key={`${date}-${entry.occurrence_id}`}
+                            >
+                              <button
+                                type="button"
+                                className={`calendar-v2-month-entry is-${entry.timing_type} is-${entry.execution_status}`}
+                                draggable={movable(entry)}
+                                onDragStart={(event) =>
+                                  handleDragStart(event, entry)
+                                }
+                                onClick={() => openEditor(entry)}
+                                aria-label={`编辑日程：${entry.task_title}`}
+                              >
+                                {entry.timing_type === 'time_block' &&
+                                entry.planned_start_at ? (
+                                  <time>
+                                    {formatTime(
+                                      entry.planned_start_at,
+                                      timezone
+                                    )}
+                                  </time>
+                                ) : (
+                                  <i aria-hidden="true" />
+                                )}
+                                <span>{entry.task_title}</span>
+                              </button>
+                              <CalendarEntryCompletionButton
+                                entry={entry}
+                                pending={complete.isPending}
+                                onComplete={() => void completeEntry(entry)}
+                              />
+                            </div>
+                          ))}
+                          {dayEntries.length > 3 ? (
+                            <span className="calendar-v2-more">
+                              还有 {dayEntries.length - 3} 项
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : (
+              <section
+                className="calendar-v2-year-view"
+                aria-label={`${periodTitle}总览`}
+              >
+                {yearMonthGrids.map(({ month, dates }) => (
+                  <article className="calendar-v2-year-month" key={month}>
+                    <button
+                      type="button"
+                      className="calendar-v2-year-month-title"
+                      onClick={() => drillIntoMonth(month)}
+                      aria-label={`查看${formatMonthTitle(month)}`}
+                    >
+                      <strong>{parseLocalDate(month).getMonth() + 1}月</strong>
+                      <span>
+                        {entryCountByMonth.get(month.slice(0, 7)) ?? 0} 项
+                      </span>
+                    </button>
+                    <div
+                      className="calendar-v2-year-weekdays"
+                      aria-hidden="true"
+                    >
+                      {calendarWeekdays.map((weekday) => (
+                        <span key={weekday}>{weekday.slice(1)}</span>
+                      ))}
+                    </div>
+                    <div className="calendar-v2-year-days">
+                      {dates.map((date) => {
+                        const isCurrentMonth =
+                          date.slice(0, 7) === month.slice(0, 7)
+                        const dayEntries = entriesByDate.get(date) ?? []
+                        if (!isCurrentMonth) {
+                          return <span key={date} aria-hidden="true" />
+                        }
+                        return (
+                          <button
+                            key={date}
+                            type="button"
+                            className={`${date === todayValue ? 'is-today' : ''} ${
+                              dayEntries.length > 0 ? 'has-entries' : ''
+                            }`}
+                            onClick={() => drillIntoWeek(date)}
+                            aria-label={`${formatMonthTitle(date)}${dayNumber(
+                              date
+                            )}日，${dayEntries.length}项安排`}
+                            title={
+                              dayEntries.length > 0
+                                ? dayEntries
+                                    .map((entry) => entry.task_title)
+                                    .join('、')
+                                : undefined
+                            }
+                          >
+                            {dayNumber(date)}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </article>
+                ))}
+              </section>
+            )}
+          </Card>
 
-        {showPending && !selectedEntry ? (
-          <aside
-            id="calendar-pending-tasks"
-            className="calendar-v2-pending"
-            aria-labelledby="calendar-pending-heading"
-          >
-            <h2 id="calendar-pending-heading">待安排</h2>
-            <p>拖到周历，或点击「安排到」选择时间。</p>
-            {unscheduledQuery.isError || overdueQuery.isError ? (
-              <p role="alert">
-                部分任务加载失败。
+          {showPending && !selectedEntry ? (
+            <aside
+              id="calendar-pending-tasks"
+              className="calendar-v2-pending"
+              aria-labelledby="calendar-pending-heading"
+            >
+              <h2 id="calendar-pending-heading">待安排</h2>
+              <p>拖到周历，或点击「安排到」选择时间。</p>
+              {unscheduledQuery.isError || overdueQuery.isError ? (
+                <p role="alert">
+                  部分任务加载失败。
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void unscheduledQuery.refetch()
+                      void overdueQuery.refetch()
+                    }}
+                  >
+                    重试
+                  </button>
+                </p>
+              ) : null}
+              {unscheduledQuery.isLoading || overdueQuery.isLoading ? (
+                <p role="status">正在加载任务…</p>
+              ) : null}
+              {pendingEntries.length === 0 &&
+              !unscheduledQuery.isLoading &&
+              !overdueQuery.isLoading &&
+              !unscheduledQuery.isError &&
+              !overdueQuery.isError ? (
+                <p>没有无日期或逾期的任务。</p>
+              ) : null}
+              <ul>
+                {pendingEntries.map((entry) => {
+                  const project = projectsQuery.data?.find(
+                    (item) => item.id === entry.project_id
+                  )
+                  return (
+                    <li key={entry.occurrence_id}>
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={(event) => handleDragStart(event, entry)}
+                        onClick={() =>
+                          openEditor(entry, {
+                            date: anchorDate,
+                            minute: 9 * 60,
+                          })
+                        }
+                        aria-label={`安排到：${entry.task_title}`}
+                      >
+                        <strong>{entry.task_title}</strong>
+                        <small>
+                          {entry.timing_type === 'unscheduled'
+                            ? '无日期'
+                            : '逾期'}
+                          {project ? ` · ${project.name}` : ''}
+                        </small>
+                        <span>安排到</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </aside>
+          ) : null}
+
+          {selectedEntry && draft ? (
+            <DetailPanel
+              className="calendar-v2-editor"
+              desktopRole="dialog"
+              label={`编辑日程：${selectedEntry.task_title}`}
+              onClose={closeEditor}
+            >
+              <header>
+                <div>
+                  <span>{seriesEdit ? '调整后续时间' : '安排本次执行'}</span>
+                  <h2>{selectedEntry.task_title}</h2>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    void unscheduledQuery.refetch()
-                    void overdueQuery.refetch()
-                  }}
+                  onClick={closeEditor}
+                  aria-label="关闭日程设置"
                 >
-                  重试
+                  ×
                 </button>
-              </p>
-            ) : null}
-            {unscheduledQuery.isLoading || overdueQuery.isLoading ? (
-              <p role="status">正在加载任务…</p>
-            ) : null}
-            {pendingEntries.length === 0 &&
-            !unscheduledQuery.isLoading &&
-            !overdueQuery.isLoading &&
-            !unscheduledQuery.isError &&
-            !overdueQuery.isError ? (
-              <p>没有无日期或逾期的任务。</p>
-            ) : null}
-            <ul>
-              {pendingEntries.map((entry) => {
-                const project = projectsQuery.data?.find(
-                  (item) => item.id === entry.project_id
-                )
-                return (
-                  <li key={entry.occurrence_id}>
-                    <button
-                      type="button"
-                      draggable
-                      onDragStart={(event) => handleDragStart(event, entry)}
-                      onClick={() =>
-                        openEditor(entry, { date: anchorDate, minute: 9 * 60 })
-                      }
-                      aria-label={`安排到：${entry.task_title}`}
-                    >
-                      <strong>{entry.task_title}</strong>
-                      <small>
-                        {entry.timing_type === 'unscheduled'
-                          ? '无日期'
-                          : '逾期'}
-                        {project ? ` · ${project.name}` : ''}
-                      </small>
-                      <span>安排到</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </aside>
-        ) : null}
+              </header>
 
-        {selectedEntry && draft ? (
-          <DetailPanel
-            className="calendar-v2-editor"
-            desktopRole="dialog"
-            label={`编辑日程：${selectedEntry.task_title}`}
-            onClose={closeEditor}
-          >
-            <header>
-              <div>
-                <span>{seriesEdit ? '调整后续时间' : '安排本次执行'}</span>
-                <h2>{selectedEntry.task_title}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={closeEditor}
-                aria-label="关闭日程设置"
-              >
-                ×
-              </button>
-            </header>
+              {!movable(selectedEntry) ? (
+                <div className="calendar-v2-done-notice" role="alert">
+                  {selectedEntry.execution_status === 'done' ? (
+                    <>
+                      <p>已完成的任务不能移动，请先重新打开。</p>
+                      <button
+                        type="button"
+                        onClick={() => void reopenSelectedEntry()}
+                        disabled={reopen.isPending}
+                      >
+                        重新打开任务
+                      </button>
+                    </>
+                  ) : (
+                    <p>此任务已跳过或取消，无法调整时间。</p>
+                  )}
+                </div>
+              ) : null}
 
-            {!movable(selectedEntry) ? (
-              <div className="calendar-v2-done-notice" role="alert">
-                {selectedEntry.execution_status === 'done' ? (
-                  <>
-                    <p>已完成的任务不能移动，请先重新打开。</p>
-                    <button
-                      type="button"
-                      onClick={() => void reopenSelectedEntry()}
-                      disabled={reopen.isPending}
-                    >
-                      重新打开任务
-                    </button>
-                  </>
-                ) : (
-                  <p>此任务已跳过或取消，无法调整时间。</p>
-                )}
-              </div>
-            ) : null}
-
-            {canEditSeries(selectedEntry) ||
-            selectedEntry.timing_type !== 'unscheduled' ? (
-              <fieldset className="calendar-v2-scope">
-                <legend>修改范围</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="schedule-scope"
-                    checked={draft.scope === 'only-this'}
-                    onChange={() => changeScope('only-this')}
-                  />
-                  仅本次
-                </label>
-                {canEditSeries(selectedEntry) ? (
+              {canEditSeries(selectedEntry) ||
+              selectedEntry.timing_type !== 'unscheduled' ? (
+                <fieldset className="calendar-v2-scope">
+                  <legend>修改范围</legend>
                   <label>
                     <input
                       type="radio"
                       name="schedule-scope"
-                      checked={draft.scope === 'this-and-following'}
-                      onChange={() => changeScope('this-and-following')}
+                      checked={draft.scope === 'only-this'}
+                      onChange={() => changeScope('only-this')}
                     />
-                    本次及以后
+                    仅本次
                   </label>
-                ) : null}
-              </fieldset>
-            ) : null}
-
-            <div className="calendar-v2-editor-grid">
-              <label>
-                <span>安排方式</span>
-                <select
-                  aria-label="安排方式"
-                  value={draft.timingType}
-                  onChange={(event) =>
-                    updateDraft({
-                      timingType: event.target
-                        .value as ScheduleDraft['timingType'],
-                    })
-                  }
-                >
-                  <option value="date">全天</option>
-                  <option value="time_block">时间块</option>
-                </select>
-              </label>
-              {seriesEdit ? null : (
-                <label>
-                  <span>计划日期</span>
-                  <input
-                    type="date"
-                    aria-label="计划日期"
-                    value={draft.plannedDate}
-                    onChange={(event) => {
-                      const plannedDate = event.target.value
-                      updateDraft({
-                        plannedDate,
-                        ...(plannedDate && plannedDate >= draft.allDayEndDate
-                          ? { allDayEndDate: addDays(plannedDate, 1) }
-                          : {}),
-                      })
-                    }}
-                  />
-                </label>
-              )}
-              {draft.timingType === 'date' ? (
-                seriesEdit ? null : (
-                  <label>
-                    <span>结束日期（不含）</span>
-                    <input
-                      type="date"
-                      aria-label="结束日期（不含）"
-                      min={addDays(draft.plannedDate, 1)}
-                      value={draft.allDayEndDate}
-                      onChange={(event) =>
-                        updateDraft({ allDayEndDate: event.target.value })
-                      }
-                    />
-                  </label>
-                )
-              ) : (
-                <>
-                  <label>
-                    <span>
-                      开始时间 <small>{editorTimezone}</small>
-                    </span>
-                    <input
-                      type="time"
-                      aria-label="开始时间"
-                      value={draft.localStartTime}
-                      onChange={(event) =>
-                        updateDraft({ localStartTime: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    <span>时长（分钟）</span>
-                    <input
-                      type="number"
-                      min={1}
-                      aria-label="时长（分钟）"
-                      value={draft.durationMinutes}
-                      onChange={(event) =>
-                        updateDraft({
-                          durationMinutes: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-            </div>
-
-            {seriesEdit && selectedEntry.recurring ? (
-              <div className="calendar-v2-following-fields">
-                从 {formatDate(selectedEntry.occurrence_key)}{' '}
-                这次起调整时间，保留原重复规则。
-              </div>
-            ) : null}
-
-            {offsetCandidates.length > 0 ? (
-              <fieldset className="calendar-v2-offsets">
-                <legend>这个本地时间出现了两次，请选择准确偏移</legend>
-                {offsetCandidates.map((candidate) => {
-                  const date = dateInTimezone(candidate.utc, editorTimezone)
-                  return (
-                    <label key={candidate.utc}>
+                  {canEditSeries(selectedEntry) ? (
+                    <label>
                       <input
                         type="radio"
-                        name={`selected-offset-${date}`}
-                        checked={
-                          selectedOffsets[date] === candidate.offset_seconds
-                        }
-                        onChange={() =>
-                          setSelectedOffsets((current) => ({
-                            ...current,
-                            [date]: candidate.offset_seconds,
-                          }))
+                        name="schedule-scope"
+                        checked={draft.scope === 'this-and-following'}
+                        onChange={() => changeScope('this-and-following')}
+                      />
+                      本次及以后
+                    </label>
+                  ) : null}
+                </fieldset>
+              ) : null}
+
+              <div className="calendar-v2-editor-grid">
+                <label>
+                  <span>安排方式</span>
+                  <select
+                    aria-label="安排方式"
+                    value={draft.timingType}
+                    onChange={(event) =>
+                      updateDraft({
+                        timingType: event.target
+                          .value as ScheduleDraft['timingType'],
+                      })
+                    }
+                  >
+                    <option value="date">全天</option>
+                    <option value="time_block">时间块</option>
+                  </select>
+                </label>
+                {seriesEdit ? null : (
+                  <label>
+                    <span>计划日期</span>
+                    <input
+                      type="date"
+                      aria-label="计划日期"
+                      value={draft.plannedDate}
+                      onChange={(event) => {
+                        const plannedDate = event.target.value
+                        updateDraft({
+                          plannedDate,
+                          ...(plannedDate && plannedDate >= draft.allDayEndDate
+                            ? { allDayEndDate: addDays(plannedDate, 1) }
+                            : {}),
+                        })
+                      }}
+                    />
+                  </label>
+                )}
+                {draft.timingType === 'date' ? (
+                  seriesEdit ? null : (
+                    <label>
+                      <span>结束日期（不含）</span>
+                      <input
+                        type="date"
+                        aria-label="结束日期（不含）"
+                        min={addDays(draft.plannedDate, 1)}
+                        value={draft.allDayEndDate}
+                        onChange={(event) =>
+                          updateDraft({ allDayEndDate: event.target.value })
                         }
                       />
-                      {offsetLabel(candidate.offset_seconds)} · {candidate.utc}
                     </label>
                   )
-                })}
-              </fieldset>
-            ) : null}
+                ) : (
+                  <>
+                    <label>
+                      <span>
+                        开始时间 <small>{editorTimezone}</small>
+                      </span>
+                      <input
+                        type="time"
+                        aria-label="开始时间"
+                        value={draft.localStartTime}
+                        onChange={(event) =>
+                          updateDraft({ localStartTime: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>时长（分钟）</span>
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label="时长（分钟）"
+                        value={draft.durationMinutes}
+                        onChange={(event) =>
+                          updateDraft({
+                            durationMinutes: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
 
-            {editorError ? (
-              <p className="calendar-v2-error" role="alert">
-                {editorError}
-              </p>
-            ) : null}
-            <footer>
-              <button type="button" onClick={closeEditor}>
-                取消
-              </button>
-              <button
-                type="button"
-                className="primary-action"
-                onClick={() => void submitSchedule()}
-                disabled={
-                  !movable(selectedEntry) ||
-                  onlyThis.isPending ||
-                  thisAndFollowing.isPending ||
-                  (!seriesEdit &&
-                    (!draft.plannedDate ||
-                      (draft.timingType === 'date' &&
-                        draft.allDayEndDate <= draft.plannedDate))) ||
-                  (draft.timingType === 'time_block' &&
-                    (!draft.localStartTime ||
-                      !Number.isInteger(draft.durationMinutes) ||
-                      draft.durationMinutes < 1)) ||
-                  [...offsetDates].some(
-                    (date) => selectedOffsets[date] === undefined
-                  )
-                }
-              >
-                保存日程
-              </button>
-            </footer>
-          </DetailPanel>
-        ) : null}
+              {seriesEdit && selectedEntry.recurring ? (
+                <div className="calendar-v2-following-fields">
+                  从 {formatDate(selectedEntry.occurrence_key)}{' '}
+                  这次起调整时间，保留原重复规则。
+                </div>
+              ) : null}
+
+              {offsetCandidates.length > 0 ? (
+                <fieldset className="calendar-v2-offsets">
+                  <legend>这个本地时间出现了两次，请选择准确偏移</legend>
+                  {offsetCandidates.map((candidate) => {
+                    const date = dateInTimezone(candidate.utc, editorTimezone)
+                    return (
+                      <label key={candidate.utc}>
+                        <input
+                          type="radio"
+                          name={`selected-offset-${date}`}
+                          checked={
+                            selectedOffsets[date] === candidate.offset_seconds
+                          }
+                          onChange={() =>
+                            setSelectedOffsets((current) => ({
+                              ...current,
+                              [date]: candidate.offset_seconds,
+                            }))
+                          }
+                        />
+                        {offsetLabel(candidate.offset_seconds)} ·{' '}
+                        {candidate.utc}
+                      </label>
+                    )
+                  })}
+                </fieldset>
+              ) : null}
+
+              {editorError ? (
+                <p className="calendar-v2-error" role="alert">
+                  {editorError}
+                </p>
+              ) : null}
+              <footer>
+                <button type="button" onClick={closeEditor}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => void submitSchedule()}
+                  disabled={
+                    !movable(selectedEntry) ||
+                    onlyThis.isPending ||
+                    thisAndFollowing.isPending ||
+                    (!seriesEdit &&
+                      (!draft.plannedDate ||
+                        (draft.timingType === 'date' &&
+                          draft.allDayEndDate <= draft.plannedDate))) ||
+                    (draft.timingType === 'time_block' &&
+                      (!draft.localStartTime ||
+                        !Number.isInteger(draft.durationMinutes) ||
+                        draft.durationMinutes < 1)) ||
+                    [...offsetDates].some(
+                      (date) => selectedOffsets[date] === undefined
+                    )
+                  }
+                >
+                  保存日程
+                </button>
+              </footer>
+            </DetailPanel>
+          ) : null}
+        </div>
       </div>
-
       {createScheduleDefaults ? (
         <ScheduleCreateDialog
+          initialProjectID={calendarProject}
           projects={projectsQuery.data ?? []}
           initialSchedule={createScheduleDefaults}
           timezone={timezone}

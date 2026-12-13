@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { APIError } from '../api/client'
@@ -9,6 +10,7 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -73,52 +75,17 @@ export default function Login() {
     <main className="auth-page">
       <section className="auth-preview" aria-label="FlowSpace 产品预览">
         <div className="auth-brand">
-          <div className="auth-logo">F</div>
+          <div className="auth-logo">
+            <Sparkles aria-hidden="true" />
+          </div>
           <div>
             <strong>FlowSpace</strong>
-            <span>轻量效率中枢</span>
           </div>
         </div>
 
         <div className="auth-copy">
-          <h1>把笔记、任务和日程放回同一个工作台</h1>
-          <p>从快速捕获开始，把零散想法整理成今天可以推进的任务、笔记和日程。</p>
-        </div>
-
-        <div className="auth-product-panel">
-          <div className="auth-panel-top">
-            <div>
-              <span>今日</span>
-              <strong>周四 · 6 月 4 日</strong>
-            </div>
-            <button type="button">快速捕获</button>
-          </div>
-
-          <div className="auth-capture">
-            <span />
-            <p>记录会议结论，明早整理成任务...</p>
-          </div>
-
-          <div className="auth-work-grid">
-            <div className="auth-work-block auth-work-block-main">
-              <div className="auth-block-header">
-                <span>今天要完成</span>
-                <strong>4</strong>
-              </div>
-              <PreviewTask done title="整理 FlowSpace 登录页文案" />
-              <PreviewTask title="补充项目周报摘要" />
-              <PreviewTask title="19:30 复盘产品路线" />
-            </div>
-
-            <div className="auth-work-block">
-              <div className="auth-block-header">
-                <span>最近笔记</span>
-                <strong>3</strong>
-              </div>
-              <PreviewNote title="产品灵感收集" meta="刚刚更新" />
-              <PreviewNote title="六月计划" meta="工作 · 12 分钟前" />
-            </div>
-          </div>
+          <h1>我的工作台</h1>
+          <p>安排今天的任务，记录项目中的想法。</p>
         </div>
       </section>
 
@@ -131,16 +98,16 @@ export default function Login() {
           </div>
 
           {providers.includes('github') && (
-            <a className="auth-oauth-btn" href={githubLoginHref}>
-              <GithubIcon />
-              使用 GitHub 登录
-            </a>
+            <>
+              <a className="auth-oauth-btn" href={githubLoginHref}>
+                <GithubIcon />
+                使用 GitHub 登录
+              </a>
+              <div className="auth-divider">
+                <span>或使用邮箱登录</span>
+              </div>
+            </>
           )}
-
-          <div className="auth-divider">
-            <span>或使用邮箱登录</span>
-          </div>
-
           <label className="auth-field" htmlFor="login-email">
             <span>邮箱</span>
             <input
@@ -185,18 +152,35 @@ export default function Login() {
               />
               <span>记住我</span>
             </label>
-            <button type="button" className="auth-link-btn">忘记密码？</button>
+            <button
+              type="button"
+              className="auth-link-btn"
+              aria-expanded={helpOpen}
+              aria-controls="password-help"
+              onClick={() => setHelpOpen((value) => !value)}
+            >
+              忘记密码？
+            </button>
           </div>
 
-          {error && <p className="auth-error" role="alert">{error}</p>}
+          <p
+            id="password-help"
+            className="auth-password-help"
+            hidden={!helpOpen}
+          >
+            请联系管理员设置临时密码。使用临时密码登录后，按提示设置新密码。
+          </p>
+          {error && (
+            <p className="auth-error" role="alert">
+              {error}
+            </p>
+          )}
 
           <button className="auth-submit" type="submit" disabled={submitting}>
             {submitting ? '登录中...' : '登录'}
           </button>
 
-          <p className="auth-register">
-            需要账号？请联系管理员创建账号
-          </p>
+          <p className="auth-register">需要账号？请联系管理员创建账号</p>
         </form>
       </section>
     </main>
@@ -204,7 +188,9 @@ export default function Login() {
 }
 
 function isStrongEnough(password: string) {
-  return password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
+  return (
+    password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
+  )
 }
 
 function safeNext(value: string | null) {
@@ -230,24 +216,6 @@ function oauthErrorMessage(code: string) {
   return messages[code] ?? 'GitHub 登录失败，请重新尝试'
 }
 
-function PreviewTask({ title, done = false }: { title: string; done?: boolean }) {
-  return (
-    <div className="auth-preview-row">
-      <span className={done ? 'is-done' : ''}>{done && <CheckMiniIcon />}</span>
-      <p>{title}</p>
-    </div>
-  )
-}
-
-function PreviewNote({ title, meta }: { title: string; meta: string }) {
-  return (
-    <div className="auth-note-row">
-      <strong>{title}</strong>
-      <span>{meta}</span>
-    </div>
-  )
-}
-
 function GithubIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -264,14 +232,6 @@ function EyeIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
       <circle cx="12" cy="12" r="3" />
-    </svg>
-  )
-}
-
-function CheckMiniIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m3.5 8.2 2.8 2.7 6.2-6.2" />
     </svg>
   )
 }

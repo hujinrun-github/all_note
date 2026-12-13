@@ -89,7 +89,7 @@ describe('Projects v2', () => {
     } as ReturnType<typeof workspaceHooks.useProjectSummaries>)
     renderProjects()
 
-    expect(screen.getByLabelText('项目进度')).toHaveTextContent('持续推进')
+    expect(screen.getByLabelText('项目进度')).toHaveTextContent('持续进行')
     expect(screen.getByLabelText('项目进度')).not.toHaveTextContent('%')
   })
 
