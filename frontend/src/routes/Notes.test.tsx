@@ -73,7 +73,7 @@ describe('Notes library', () => {
         {
           id: 'note-2',
           title: '第二篇',
-          body: '第二篇正文',
+          body: '第二篇正文\n\n另起一段',
           folder_id: '__uncategorized',
           tags: null,
           projects: [],
@@ -143,6 +143,22 @@ describe('Notes library', () => {
     expect(document.querySelector('.note-row-preview')).not.toHaveTextContent(
       'ちか'
     )
+  })
+
+  it('preserves paragraphs in focus mode and restores the selected note with Escape', async () => {
+    const user = userEvent.setup()
+    renderNotes()
+    await screen.findByRole('heading', { name: '第一篇' })
+    await user.click(screen.getByRole('button', { name: /第二篇.*第二篇正文/ }))
+    await user.click(screen.getByRole('button', { name: '专注阅读' }))
+    expect(screen.queryByLabelText('笔记分类')).not.toBeInTheDocument()
+    expect(document.querySelector('.note-detail-body')?.textContent).toBe(
+      '第二篇正文\n\n另起一段'
+    )
+    await user.keyboard('{Escape}')
+    expect(screen.getByLabelText('笔记分类')).toBeVisible()
+    expect(screen.getByRole('heading', { name: '第二篇' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '专注阅读' })).toHaveFocus()
   })
 
   it('creates a note in the selected project', async () => {

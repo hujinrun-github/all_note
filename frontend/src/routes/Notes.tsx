@@ -1,8 +1,10 @@
-import { PlanningHeading } from '../components/planning/PlanningWorkspace'
+import { SectionCover } from '../components/planning/SectionCover'
+import { projectMotif } from '../utils/projectMotif'
+import { BookOpen, Maximize2, Minimize2 } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { deleteNote, getNotes, type Note } from '../api/notes'
@@ -18,6 +20,7 @@ import { DetailPanel } from '../components/ui/DetailPanel'
 
 export default function Notes() {
   const mobile = useMediaQuery('(max-width: 820px)')
+  const [focusMode, setFocusMode] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const navigate = useNavigate()
   const [sort, setSort] = useState<'recent' | 'az'>('recent')
@@ -123,6 +126,17 @@ export default function Notes() {
     setSyncOpen(true)
   }
 
+  const reading = focusMode && !mobile && !!selectedNote
+  useEffect(() => {
+    if (!reading) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !document.querySelector('[role="dialog"]'))
+        setFocusMode(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [reading])
+
   if (notesQ.isLoading) return <Skeleton />
   if (notesQ.error) {
     return (
@@ -133,342 +147,367 @@ export default function Notes() {
     )
   }
 
+  const filters = (
+    <aside
+      className="folio-rail note-filter-panel"
+      id="note-filters"
+      aria-label="笔记分类"
+    >
+      <h2>资料库</h2>
+      <section>
+        <h2>项目</h2>
+        <button
+          className={!projectID && !unassigned && !activeTag ? 'is-active' : ''}
+          onClick={() => selectProject()}
+        >
+          <span>
+            <LibraryIcon />
+            全部笔记
+          </span>
+          <em>{notes.length}</em>
+        </button>
+        <button
+          className={unassigned ? 'is-active' : ''}
+          onClick={() => selectProject('', true)}
+        >
+          <span>
+            <FolderIcon />
+            未归属
+          </span>
+          <em>{unassignedCount}</em>
+        </button>
+        {allProjects.map((project) => {
+          const count = notes.filter((note) =>
+            getNoteProjects(note).some(
+              (noteProject) => noteProject.id === project.id
+            )
+          ).length
+          return (
+            <button
+              key={project.id}
+              className={projectID === project.id ? 'is-active' : ''}
+              onClick={() => selectProject(project.id)}
+              title={formatProjectOption(project)}
+            >
+              <span>
+                <span
+                  className="project-image"
+                  data-motif={projectMotif(project)}
+                />
+                {project.name}
+              </span>
+              <em>{count}</em>
+            </button>
+          )
+        })}
+      </section>
+
+      <section>
+        <h2>标签</h2>
+        {tagCounts.length > 0 ? (
+          tagCounts.map(([tag, count]) => (
+            <button
+              key={tag}
+              className={activeTag === tag ? 'is-active' : ''}
+              onClick={() => {
+                setActiveTag(activeTag === tag ? '' : tag)
+                setProjectID('')
+                setUnassigned(false)
+                setFiltersOpen(false)
+              }}
+            >
+              <span>
+                <TagIcon />
+                {tag}
+              </span>
+              <em>{count}</em>
+            </button>
+          ))
+        ) : (
+          <p className="note-filter-empty">暂无标签</p>
+        )}
+      </section>
+    </aside>
+  )
   return (
     <section
-      className="notes-page planning-page"
-      aria-labelledby="notes-heading"
+      className={`notes-page planning-page folio-section ${reading ? 'is-reading' : ''}`}
+      aria-labelledby={reading ? 'reading-title' : 'notes-heading'}
     >
-      <PlanningHeading
-        id="notes-heading"
-        title="笔记库"
-        description="查找、整理和记录笔记，按项目和标签管理资料。"
-      >
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleOpenSyncSettings}
-        >
-          <SyncIcon />
-          同步设置
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setPodcastImportOpen(true)}
-        >
-          <PodcastImportIcon />
-          导入播客
-        </Button>
-        <Button
-          type="button"
-          onClick={handleCreateNote}
-          disabled={createNote.isPending}
-        >
-          <PlusIcon />
-          {createNote.isPending ? '创建中' : '新建笔记'}
-        </Button>
-      </PlanningHeading>
-      {createError ? (
-        <p className="mb-3 text-sm text-destructive" role="alert">
-          {createError}
-        </p>
-      ) : null}
+      {!mobile && !reading && filters}
+      <div className="folio-content">
+        {!reading && (
+          <SectionCover id="notes-heading" title="笔记库" motif="leaf">
+            <BookOpen size={17} aria-hidden="true" /> {notes.length} 篇笔记
+          </SectionCover>
+        )}
+        <div className="notes-actions">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleOpenSyncSettings}
+          >
+            <SyncIcon />
+            同步设置
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPodcastImportOpen(true)}
+          >
+            <PodcastImportIcon />
+            导入播客
+          </Button>
+          <Button
+            type="button"
+            onClick={handleCreateNote}
+            disabled={createNote.isPending}
+          >
+            <PlusIcon />
+            {createNote.isPending ? '创建中' : '新建笔记'}
+          </Button>
+        </div>
+        {createError ? (
+          <p className="mb-3 text-sm text-destructive" role="alert">
+            {createError}
+          </p>
+        ) : null}
 
-      {mobile && (
-        <Button
-          type="button"
-          variant="outline"
-          className="notes-filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="note-filters"
-          onClick={() => setFiltersOpen((open) => !open)}
-        >
-          <span>{filtersOpen ? '收起筛选' : '筛选笔记'}</span>
-          <small>{scopeTitle}</small>
-        </Button>
-      )}
+        {mobile && (
+          <Button
+            type="button"
+            variant="outline"
+            className="notes-filter-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="note-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <span>{filtersOpen ? '收起筛选' : '筛选笔记'}</span>
+            <small>{scopeTitle}</small>
+          </Button>
+        )}
 
-      <Card className="notes-workspace gap-0 py-0 shadow-none">
-        {(!mobile || filtersOpen) && (
-          <aside className="surface-panel note-filter-panel" id="note-filters">
-            <div className="note-filter-heading">
+        {mobile && filtersOpen && filters}
+        <Card className="notes-workspace gap-0 py-0 shadow-none">
+          <section className="surface-panel notes-list-panel">
+            <header className="notes-list-header">
               <div>
-                <span>资料库</span>
-                <strong>{notes.length}</strong>
+                <span>{scopeTitle}</span>
+                <strong>{filteredNotes.length} 篇</strong>
               </div>
-              <p>篇笔记</p>
+              <div
+                className="workspace-choice note-tabs"
+                role="group"
+                aria-label="笔记排序"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={sort === 'recent'}
+                  onClick={() => setSort('recent')}
+                >
+                  最近更新
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={sort === 'az'}
+                  onClick={() => setSort('az')}
+                >
+                  标题排序
+                </Button>
+              </div>
+            </header>
+
+            <div className="notes-search">
+              <SearchIcon />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="搜索标题或正文"
+                aria-label="搜索笔记"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="清空搜索"
+                >
+                  <CloseIcon />
+                </button>
+              )}
             </div>
 
-            <section>
-              <h2>项目</h2>
-              <button
-                className={
-                  !projectID && !unassigned && !activeTag ? 'is-active' : ''
-                }
-                onClick={() => selectProject()}
-              >
-                <span>
-                  <LibraryIcon />
-                  全部笔记
-                </span>
-                <em>{notes.length}</em>
-              </button>
-              <button
-                className={unassigned ? 'is-active' : ''}
-                onClick={() => selectProject('', true)}
-              >
-                <span>
-                  <FolderIcon />
-                  未归属
-                </span>
-                <em>{unassignedCount}</em>
-              </button>
-              {allProjects.map((project) => {
-                const count = notes.filter((note) =>
-                  getNoteProjects(note).some(
-                    (noteProject) => noteProject.id === project.id
-                  )
-                ).length
+            <div className="note-card-list">
+              {filteredNotes.map((note) => {
+                const isSelected = selectedNote?.id === note.id
+                const noteProjects = getNoteProjects(note)
+                const projectLabel = noteProjects[0]
+                  ? noteProjects[0].name
+                  : '未归属'
                 return (
-                  <button
-                    key={project.id}
-                    className={projectID === project.id ? 'is-active' : ''}
-                    onClick={() => selectProject(project.id)}
-                    title={formatProjectOption(project)}
+                  <article
+                    key={note.id}
+                    className={`note-library-card ${isSelected ? 'is-selected' : ''}`}
                   >
-                    <span>
-                      <ProjectIcon />
-                      {project.name}
-                    </span>
-                    <em>{count}</em>
-                  </button>
+                    <button
+                      type="button"
+                      className="note-library-select"
+                      onClick={() => setSelectedNoteID(note.id)}
+                      onDoubleClick={() =>
+                        navigate(`/editor/${encodeURIComponent(note.id)}`)
+                      }
+                      aria-pressed={isSelected}
+                    >
+                      <span className="note-row-heading">
+                        <strong>{note.title || '未命名笔记'}</strong>
+                        <time>{formatRelativeDate(note.updated_at)}</time>
+                      </span>
+                      <span className="note-row-preview">
+                        {getPreview(note)}
+                      </span>
+                      <span className="note-row-meta">
+                        <em>{projectLabel}</em>
+                        {parseTags(note.tags)
+                          .slice(0, 2)
+                          .map((tag) => (
+                            <i key={tag}>#{tag}</i>
+                          ))}
+                        <small>{countCharacters(note.body ?? '')} 字</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="note-delete-button"
+                      onClick={() => void handleDeleteNote(note)}
+                      aria-label={`删除笔记 ${note.title}`}
+                      title="删除笔记"
+                    >
+                      <TrashIcon />
+                    </button>
+                  </article>
                 )
               })}
-            </section>
-
-            <section>
-              <h2>标签</h2>
-              {tagCounts.length > 0 ? (
-                tagCounts.map(([tag, count]) => (
-                  <button
-                    key={tag}
-                    className={activeTag === tag ? 'is-active' : ''}
-                    onClick={() => {
-                      setActiveTag(activeTag === tag ? '' : tag)
-                      setProjectID('')
-                      setUnassigned(false)
-                      setFiltersOpen(false)
-                    }}
-                  >
-                    <span>
-                      <TagIcon />
-                      {tag}
-                    </span>
-                    <em>{count}</em>
-                  </button>
-                ))
-              ) : (
-                <p className="note-filter-empty">暂无标签</p>
-              )}
-            </section>
-          </aside>
-        )}
-
-        <section className="surface-panel notes-list-panel">
-          <header className="notes-list-header">
-            <div>
-              <span>{scopeTitle}</span>
-              <strong>{filteredNotes.length} 篇</strong>
             </div>
-            <div
-              className="workspace-choice note-tabs"
-              role="group"
-              aria-label="笔记排序"
-            >
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-pressed={sort === 'recent'}
-                onClick={() => setSort('recent')}
-              >
-                最近更新
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-pressed={sort === 'az'}
-                onClick={() => setSort('az')}
-              >
-                标题排序
-              </Button>
-            </div>
-          </header>
 
-          <div className="notes-search">
-            <SearchIcon />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索标题或正文"
-              aria-label="搜索笔记"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="清空搜索"
-              >
-                <CloseIcon />
-              </button>
-            )}
-          </div>
-
-          <div className="note-card-list">
-            {filteredNotes.map((note) => {
-              const isSelected = selectedNote?.id === note.id
-              const noteProjects = getNoteProjects(note)
-              const projectLabel = noteProjects[0]
-                ? noteProjects[0].name
-                : '未归属'
-              return (
-                <article
-                  key={note.id}
-                  className={`note-library-card ${isSelected ? 'is-selected' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="note-library-select"
-                    onClick={() => setSelectedNoteID(note.id)}
-                    onDoubleClick={() =>
-                      navigate(`/editor/${encodeURIComponent(note.id)}`)
-                    }
-                    aria-pressed={isSelected}
-                  >
-                    <span className="note-row-heading">
-                      <strong>{note.title || '未命名笔记'}</strong>
-                      <time>{formatRelativeDate(note.updated_at)}</time>
-                    </span>
-                    <span className="note-row-preview">{getPreview(note)}</span>
-                    <span className="note-row-meta">
-                      <em>{projectLabel}</em>
-                      {parseTags(note.tags)
-                        .slice(0, 2)
-                        .map((tag) => (
-                          <i key={tag}>#{tag}</i>
-                        ))}
-                      <small>{countCharacters(note.body ?? '')} 字</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="note-delete-button"
-                    onClick={() => void handleDeleteNote(note)}
-                    aria-label={`删除笔记 ${note.title}`}
-                    title="删除笔记"
-                  >
-                    <TrashIcon />
-                  </button>
-                </article>
-              )
-            })}
-          </div>
-
-          {filteredNotes.length === 0 && (
-            <div className="notes-empty-state">
-              <SearchEmptyIcon />
-              <strong>没有找到笔记</strong>
-              <p>试试其他项目、标签或搜索词。</p>
-            </div>
-          )}
-        </section>
-
-        {(!mobile || selectedNoteID) && (
-          <DetailPanel
-            className="surface-panel note-detail-panel"
-            mediaQuery="(max-width: 820px)"
-            label={`笔记预览：${selectedNote?.title ?? '未选择'}`}
-            onClose={() => setSelectedNoteID('')}
-          >
-            {selectedNote ? (
-              <>
-                <div className="note-detail-heading">
-                  <div>
-                    <span className="note-detail-kicker">笔记预览</span>
-                    <h2>{selectedNote.title || '未命名笔记'}</h2>
-                    <p>最后更新于 {formatFullDate(selectedNote.updated_at)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={mobile ? '关闭笔记预览' : '打开笔记编辑器'}
-                    title={mobile ? '关闭笔记预览' : '打开笔记编辑器'}
-                    onClick={() =>
-                      mobile
-                        ? setSelectedNoteID('')
-                        : navigate(
-                            `/editor/${encodeURIComponent(selectedNote.id)}`
-                          )
-                    }
-                  >
-                    {mobile ? <CloseIcon /> : <OpenIcon />}
-                  </button>
-                </div>
-
-                <div
-                  className={`note-detail-body ${(selectedNote.body ?? '').trim() ? '' : 'is-empty'}`}
-                >
-                  {markdownToPlainText(selectedNote.body ?? '') ||
-                    '这篇笔记还没有正文。'}
-                </div>
-
-                <div className="note-properties">
-                  <h3>信息</h3>
-                  <dl>
-                    <div>
-                      <dt>项目</dt>
-                      <dd>
-                        {getNoteProjects(selectedNote).length > 0
-                          ? getNoteProjects(selectedNote)
-                              .map((project) => project.name)
-                              .join('、')
-                          : '未归属'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>标签</dt>
-                      <dd>
-                        {selectedTags.length > 0
-                          ? selectedTags.map((tag) => `#${tag}`).join(' ')
-                          : '无标签'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>字数</dt>
-                      <dd>{countCharacters(selectedNote.body ?? '')}</dd>
-                    </div>
-                  </dl>
-                </div>
-
-                <button
-                  className="wide-secondary-action note-edit-action"
-                  onClick={() =>
-                    navigate(`/editor/${encodeURIComponent(selectedNote.id)}`)
-                  }
-                >
-                  <EditIcon />
-                  打开编辑
-                </button>
-              </>
-            ) : (
-              <div className="note-detail-empty">
-                <NoteIcon />
-                <strong>选择一篇笔记</strong>
+            {filteredNotes.length === 0 && (
+              <div className="notes-empty-state">
+                <SearchEmptyIcon />
+                <strong>没有找到笔记</strong>
+                <p>试试其他项目、标签或搜索词。</p>
               </div>
             )}
-          </DetailPanel>
-        )}
-      </Card>
+          </section>
+
+          {(!mobile || selectedNoteID) && (
+            <DetailPanel
+              key={selectedNote?.id}
+              className="surface-panel note-detail-panel"
+              mediaQuery="(max-width: 820px)"
+              label={`笔记预览：${selectedNote?.title ?? '未选择'}`}
+              onClose={() => setSelectedNoteID('')}
+            >
+              {selectedNote ? (
+                <>
+                  <div className="note-detail-heading">
+                    <div>
+                      <span className="note-detail-kicker">笔记预览</span>
+                      <h2 id="reading-title">
+                        {selectedNote.title || '未命名笔记'}
+                      </h2>
+                      <p>
+                        最后更新于 {formatFullDate(selectedNote.updated_at)}
+                      </p>
+                    </div>
+                    {!mobile && (
+                      <button
+                        type="button"
+                        className="reading-toggle"
+                        onClick={() => setFocusMode(!reading)}
+                        aria-label={reading ? '退出专注阅读' : '专注阅读'}
+                        title={reading ? '退出专注阅读 (Esc)' : '专注阅读'}
+                      >
+                        {reading ? (
+                          <Minimize2 size={17} />
+                        ) : (
+                          <Maximize2 size={17} />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={mobile ? '关闭笔记预览' : '打开笔记编辑器'}
+                      title={mobile ? '关闭笔记预览' : '打开笔记编辑器'}
+                      onClick={() =>
+                        mobile
+                          ? setSelectedNoteID('')
+                          : navigate(
+                              `/editor/${encodeURIComponent(selectedNote.id)}`
+                            )
+                      }
+                    >
+                      {mobile ? <CloseIcon /> : <OpenIcon />}
+                    </button>
+                  </div>
+
+                  <div
+                    className={`note-detail-body ${(selectedNote.body ?? '').trim() ? '' : 'is-empty'}`}
+                  >
+                    {markdownToPlainText(selectedNote.body ?? '', {
+                      preserveBreaks: true,
+                    }) || '这篇笔记还没有正文。'}
+                  </div>
+
+                  <div className="note-properties">
+                    <h3>信息</h3>
+                    <dl>
+                      <div>
+                        <dt>项目</dt>
+                        <dd>
+                          {getNoteProjects(selectedNote).length > 0
+                            ? getNoteProjects(selectedNote)
+                                .map((project) => project.name)
+                                .join('、')
+                            : '未归属'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>标签</dt>
+                        <dd>
+                          {selectedTags.length > 0
+                            ? selectedTags.map((tag) => `#${tag}`).join(' ')
+                            : '无标签'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>字数</dt>
+                        <dd>{countCharacters(selectedNote.body ?? '')}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <button
+                    className="wide-secondary-action note-edit-action"
+                    onClick={() =>
+                      navigate(`/editor/${encodeURIComponent(selectedNote.id)}`)
+                    }
+                  >
+                    <EditIcon />
+                    打开编辑
+                  </button>
+                </>
+              ) : (
+                <div className="note-detail-empty">
+                  <NoteIcon />
+                  <strong>选择一篇笔记</strong>
+                </div>
+              )}
+            </DetailPanel>
+          )}
+        </Card>
+      </div>
       {syncMounted && (
         <SyncSettingsPanel open={syncOpen} onClose={() => setSyncOpen(false)} />
       )}
@@ -602,14 +641,6 @@ function FolderIcon() {
   return (
     <Icon>
       <path d="M3 6.5h7l2 2h9v10H3z" />
-    </Icon>
-  )
-}
-function ProjectIcon() {
-  return (
-    <Icon>
-      <path d="M5 4h14v16H5z" />
-      <path d="M9 8h6M9 12h6M9 16h4" />
     </Icon>
   )
 }

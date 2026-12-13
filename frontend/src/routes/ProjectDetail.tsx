@@ -1,9 +1,13 @@
+import { projectMotif } from '../utils/projectMotif'
+import { matchesWorkspaceDateFilter } from '../utils/workspaceDates'
+import { markdownToPlainText } from '../utils/noteText'
 import { PlanningTabs } from '../components/planning/PlanningWorkspace'
 import { useUIStore } from '../stores/ui'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import {
   Archive,
+  RefreshCw,
   ArrowRight,
   CalendarDays,
   FileText,
@@ -29,6 +33,7 @@ import {
 } from '../api/taskDomain'
 import { createWorkspaceQueryParams } from '../api/workspace'
 import {
+  OccurrenceRow,
   ExecutionStatusLabel,
   TaskDefinitionInspector,
   TaskLifecycleStatusLabel,
@@ -107,10 +112,8 @@ export default function ProjectDetail() {
     'choose' | 'move'
   >('choose')
 
-  const projectQuery = useProjectOverview(
-    projectID,
-    createWorkspaceQueryParams()
-  )
+  const workspaceDate = createWorkspaceQueryParams()
+  const projectQuery = useProjectOverview(projectID, workspaceDate)
   const learningProject = projectQuery.data?.project.kind === 'learning'
   const visibleSections = useMemo(
     () =>
@@ -226,10 +229,13 @@ export default function ProjectDetail() {
     [tasksQuery.data]
   )
   const linkedNoteQueries = useQueries({
-    queries: linkedNoteIDs.map((noteID) => ({
+    queries: (activeSection === 'overview'
+      ? linkedNoteIDs.slice(0, 2)
+      : linkedNoteIDs
+    ).map((noteID) => ({
       queryKey: ['notes', noteID],
       queryFn: () => getNote(noteID),
-      enabled: activeSection === 'notes',
+      enabled: activeSection === 'notes' || activeSection === 'overview',
     })),
   })
   const occurrencesByTask = useMemo(() => {
@@ -287,7 +293,7 @@ export default function ProjectDetail() {
     }
     setError('')
     try {
-      await createTask.mutateAsync({
+      const created = await createTask.mutateAsync({
         project_id: projectID,
         title: title.trim(),
         priority: 0,
@@ -296,6 +302,18 @@ export default function ProjectDetail() {
       setTitle('')
       setCreateSchedule(createTaskScheduleDraft())
       setCreating(false)
+      if (
+        !created?.occurrences?.some((item) =>
+          matchesWorkspaceDateFilter(item, 'today', workspaceDate)
+        ) ||
+        activeSection !== 'overview'
+      ) {
+        updateSearchParams({
+          section: 'tasks',
+          task_id: null,
+          execution_records: null,
+        })
+      }
     } catch (caught) {
       setError(
         caught instanceof TaskDomainRevisionConflictError
@@ -564,173 +582,101 @@ export default function ProjectDetail() {
   const progressStatus =
     project.summary.completion_percent === null
       ? project.summary.has_open_ended_recurrence
-        ? '持续推进'
+        ? '持续进行'
         : '暂无可计算进度'
       : ''
 
+  const today =
+    activeSection === 'overview'
+      ? openOccurrences
+          .filter((item) =>
+            matchesWorkspaceDateFilter(item, 'today', workspaceDate)
+          )
+          .sort(
+            (a, b) =>
+              (a.planned_start_at ? Date.parse(a.planned_start_at) : 0) -
+              (b.planned_start_at ? Date.parse(b.planned_start_at) : 0)
+          )
+      : []
+  const showTaskList =
+    activeSection === 'tasks' ||
+    (activeSection === 'overview' && !completionDataUnavailable)
+  const now = new Date()
+  const notes = (
+    <section className="folio-notes" aria-label="关联笔记">
+      <header>
+        <h2>{activeSection === 'notes' ? '项目笔记' : '关联笔记'}</h2>
+        {activeSection === 'overview' && linkedNoteIDs.length > 2 && (
+          <button
+            onClick={() =>
+              updateSearchParams({
+                section: 'notes',
+                task_id: null,
+                execution_records: null,
+              })
+            }
+          >
+            查看全部 {linkedNoteIDs.length} →
+          </button>
+        )}
+      </header>
+      {tasksQuery.isError ? (
+        <p role="alert">暂时无法获取任务关联的笔记。</p>
+      ) : tasksQuery.isLoading ||
+        linkedNoteQueries.some((query) => query.isLoading) ? (
+        <p role="status">正在加载关联笔记…</p>
+      ) : !linkedNoteIDs.length ? (
+        <p>还没有关联笔记。在笔记编辑器中选择本项目及其任务即可建立关联。</p>
+      ) : null}
+      {linkedNoteQueries.map(({ data: note, isError }, index) =>
+        isError ? (
+          <p key={linkedNoteIDs[index]} role="alert">
+            一条关联笔记暂时无法加载
+          </p>
+        ) : note ? (
+          <Link key={note.id} to={`/editor/${encodeURIComponent(note.id)}`}>
+            <FileText aria-hidden="true" />
+            <strong>{note.title || '未命名笔记'}</strong>
+            <time dateTime={new Date(note.updated_at * 1000).toISOString()}>
+              {noteUpdateTime(note.updated_at)} 更新
+            </time>
+            <span>
+              {markdownToPlainText(note.body ?? '') || '暂无正文内容'}
+            </span>
+          </Link>
+        ) : null
+      )}
+    </section>
+  )
   return (
     <section
       className="td-page td-project-page td-project-detail-v3 planning-page"
       aria-labelledby="project-detail-heading"
     >
-      <header className="td-page-header">
-        <div className="td-project-identity">
-          <Link className="td-back-link" to="/projects">
-            ← 返回项目
-          </Link>
-          <div className="td-title-line">
-            <h1 id="project-detail-heading">{project.name}</h1>
-            <span>
-              {project.kind === 'learning' ? '学习项目' : '标准项目'} ·{' '}
-              {project.horizon === 'short' ? '短期' : '长期'}
-            </span>
-          </div>
-          <p>在一个目标下查看任务、执行记录和近期日程。</p>
-          <div
-            className="td-project-progress"
-            aria-label={`项目进度 ${project.summary.completed_task_count}/${project.summary.total_actionable_task_count}${progressStatus ? `，${progressStatus}` : ''}`}
-          >
-            {project.summary.completion_percent !== null ? (
-              <span>
+      <header className="folio-cover" data-motif={projectMotif(project)}>
+        <h1 id="project-detail-heading">{project.name}</h1>
+        <div
+          className="folio-progress"
+          aria-label={`项目进度 ${project.summary.completed_task_count}/${project.summary.total_actionable_task_count}${progressStatus ? `，${progressStatus}` : ''}`}
+        >
+          {progressStatus ? (
+            <>
+              <RefreshCw aria-hidden="true" />
+              {progressStatus}
+            </>
+          ) : (
+            <>
+              <span className="folio-progress-track" aria-hidden="true">
                 <i
                   style={{ width: `${project.summary.completion_percent}%` }}
                 />
-              </span>
-            ) : null}
-            <small>
+              </span>{' '}
               已完成 {project.summary.completed_task_count} /{' '}
               {project.summary.total_actionable_task_count}
-              {progressStatus ? ` · ${progressStatus}` : null}
-            </small>
-          </div>
-        </div>
-        <div className="td-page-actions">
-          {project.status === 'planning' ? (
-            <button
-              type="button"
-              className="td-secondary-action td-start-project-action"
-              disabled={activateProject.isPending}
-              onClick={() => void startProject()}
-            >
-              <Play fill="currentColor" aria-hidden="true" />
-              {activateProject.isPending ? '正在开始…' : '开始项目'}
-            </button>
-          ) : null}
-          {project.kind === 'learning' ? (
-            roadmapQuery.data ? (
-              <Link
-                className="td-roadmap-action"
-                to={`/projects/${encodeURIComponent(project.id)}/roadmap`}
-              >
-                <MapIcon aria-hidden="true" />
-                打开学习 Roadmap
-              </Link>
-            ) : (
-              <button
-                type="button"
-                className="td-roadmap-action"
-                disabled={roadmapQuery.isLoading}
-                onClick={() => setRoadmapDialogOpen(true)}
-              >
-                <WandSparkles aria-hidden="true" />
-                生成学习 Roadmap
-              </button>
-            )
-          ) : null}
-          {project.status === 'active' || project.status === 'paused' ? (
-            <button
-              type="button"
-              className="td-secondary-action"
-              disabled={completingProject || projectQuery.isFetching}
-              onClick={() => void requestCompletion()}
-            >
-              {completingProject ? '正在完成…' : '完成项目'}
-            </button>
-          ) : null}
-          {project.status === 'completed' ? (
-            <span role="status">项目已完成</span>
-          ) : null}
-          <div className="td-project-actions" ref={projectActionsRef}>
-            <button
-              type="button"
-              className="td-secondary-action is-icon"
-              aria-label="项目操作"
-              aria-haspopup="menu"
-              aria-expanded={projectActionsOpen}
-              aria-controls="project-actions-menu"
-              onClick={() => setProjectActionsOpen((current) => !current)}
-            >
-              <MoreHorizontal aria-hidden="true" />
-            </button>
-            {projectActionsOpen ? (
-              <div
-                className="td-project-actions-menu"
-                id="project-actions-menu"
-                role="menu"
-                aria-label="项目操作菜单"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openProjectAction('edit')}
-                >
-                  <Pencil aria-hidden="true" />
-                  <span>
-                    <strong>编辑项目信息</strong>
-                    <small>修改名称和项目周期</small>
-                  </span>
-                </button>
-                {!project.system_role ? (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => openProjectAction('archive')}
-                    >
-                      <Archive aria-hidden="true" />
-                      <span>
-                        <strong>归档项目</strong>
-                        <small>保留任务和执行历史</small>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="is-danger"
-                      onClick={() => openProjectAction('delete')}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      <span>
-                        <strong>删除项目</strong>
-                        <small>仅适用于不再需要的项目</small>
-                      </span>
-                    </button>
-                  </>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={
-              project.status !== 'active' && project.status !== 'planning'
-            }
-            onClick={() => openPlanCapture(project.id)}
-          >
-            生成计划
-          </Button>
-          <Button
-            type="button"
-            aria-label="打开添加任务"
-            onClick={() => setCreating((current) => !current)}
-          >
-            <Plus aria-hidden="true" />
-            添加任务
-          </Button>
+            </>
+          )}
         </div>
       </header>
-
       {creating ? (
         <form
           className="td-inline-create td-inline-create-with-schedule"
@@ -788,6 +734,79 @@ export default function ProjectDetail() {
 
       <Card className="min-w-0 gap-0 py-0 shadow-none">
         <PlanningTabs
+          actions={
+            <div className="folio-tab-actions">
+              {' '}
+              <div className="td-project-actions" ref={projectActionsRef}>
+                <button
+                  type="button"
+                  className="td-secondary-action is-icon"
+                  aria-label="项目操作"
+                  aria-haspopup="menu"
+                  aria-expanded={projectActionsOpen}
+                  aria-controls="project-actions-menu"
+                  onClick={() => setProjectActionsOpen((current) => !current)}
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </button>
+                {projectActionsOpen ? (
+                  <div
+                    className="td-project-actions-menu"
+                    id="project-actions-menu"
+                    role="menu"
+                    aria-label="项目操作菜单"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => openProjectAction('edit')}
+                    >
+                      <Pencil aria-hidden="true" />
+                      <span>
+                        <strong>编辑项目信息</strong>
+                        <small>修改名称和项目周期</small>
+                      </span>
+                    </button>
+                    {!project.system_role ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => openProjectAction('archive')}
+                        >
+                          <Archive aria-hidden="true" />
+                          <span>
+                            <strong>归档项目</strong>
+                            <small>保留任务和执行历史</small>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="is-danger"
+                          onClick={() => openProjectAction('delete')}
+                        >
+                          <Trash2 aria-hidden="true" />
+                          <span>
+                            <strong>删除项目</strong>
+                            <small>仅适用于不再需要的项目</small>
+                          </span>
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                aria-label="打开添加任务"
+                onClick={() => setCreating((current) => !current)}
+              >
+                <Plus aria-hidden="true" />
+                添加任务
+              </Button>
+            </div>
+          }
           label="项目详情分区"
           value={activeSection}
           tabs={visibleSections.map((section) => ({
@@ -809,7 +828,60 @@ export default function ProjectDetail() {
             className={`td-workspace planning-workspace ${selectedTask ? 'has-inspector' : ''}`}
           >
             <div className="td-project-content">
-              {activeSection === 'overview' || activeSection === 'tasks' ? (
+              {activeSection === 'overview' && (
+                <>
+                  <section className="folio-today" aria-label="今天的任务">
+                    <header>
+                      <h2>今天</h2>
+                      <time dateTime={workspaceDate.date}>
+                        {now.toLocaleDateString('zh-CN', {
+                          month: 'long',
+                          day: 'numeric',
+                        })}{' '}
+                        {now.toLocaleDateString('zh-CN', { weekday: 'short' })}
+                      </time>
+                    </header>
+                    {occurrencesQuery.isError || tasksQuery.isError ? (
+                      <p role="alert">暂时无法获取今天的任务，请刷新重试。</p>
+                    ) : occurrencesQuery.isLoading || tasksQuery.isLoading ? (
+                      <p role="status">正在加载今日任务…</p>
+                    ) : today.length === 0 ? (
+                      <p>今天没有待办任务</p>
+                    ) : (
+                      <div role="list">
+                        {today.map((item) => {
+                          const task = tasksByID.get(item.task_id)
+                          return (
+                            <OccurrenceRow
+                              key={item.id}
+                              occurrence={item}
+                              task={task}
+                              projectToday
+                              selected={selectedTaskID === item.task_id}
+                              onSelect={() =>
+                                updateSearchParams({
+                                  task_id: item.task_id,
+                                  execution_records: null,
+                                })
+                              }
+                              onComplete={
+                                task
+                                  ? () =>
+                                      completeOccurrence.mutateAsync(
+                                        occurrenceCommandVariables(task, item)
+                                      )
+                                  : undefined
+                              }
+                            />
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                  {notes}
+                </>
+              )}
+              {showTaskList ? (
                 <div
                   className={`td-project-overview ${activeSection !== 'overview' || selectedTask ? 'is-single-column' : ''}`}
                 >
@@ -926,63 +998,10 @@ export default function ProjectDetail() {
                   onGenerate={() => setRoadmapDialogOpen(true)}
                 />
               ) : activeSection === 'notes' ? (
-                <div className="td-project-notes">
-                  <header>
-                    <div>
-                      <FileText aria-hidden="true" />
-                      <div>
-                        <strong>项目笔记</strong>
-                        <span>来自当前项目任务的关联笔记</span>
-                      </div>
-                    </div>
-                    <em>{linkedNoteIDs.length}</em>
-                  </header>
-                  {linkedNoteQueries.some((query) => query.isLoading) ? (
-                    <div className="td-project-notes-state">
-                      正在加载关联笔记…
-                    </div>
-                  ) : null}
-                  {linkedNoteIDs.length === 0 ? (
-                    <div className="td-project-notes-state">
-                      <FileText aria-hidden="true" />
-                      <strong>还没有关联笔记</strong>
-                      <span>
-                        在笔记编辑器中选择本项目及其任务即可建立关联。
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className="td-project-note-list">
-                    {linkedNoteQueries.map((query, index) =>
-                      query.data ? (
-                        <Link
-                          key={query.data.id}
-                          to={`/editor/${encodeURIComponent(query.data.id)}`}
-                        >
-                          <FileText aria-hidden="true" />
-                          <span>
-                            <strong>{query.data.title || '未命名笔记'}</strong>
-                            <small>
-                              {new Date(
-                                query.data.updated_at * 1000
-                              ).toLocaleDateString('zh-CN')}
-                            </small>
-                          </span>
-                          <ArrowRight aria-hidden="true" />
-                        </Link>
-                      ) : linkedNoteQueries[index]?.isError ? (
-                        <div
-                          className="td-project-note-error"
-                          key={linkedNoteIDs[index]}
-                        >
-                          一条关联笔记暂时无法加载
-                        </div>
-                      ) : null
-                    )}
-                  </div>
-                </div>
-              ) : (
+                notes
+              ) : activeSection === 'history' ? (
                 <ProjectHistory occurrences={occurrencesQuery.data ?? []} />
-              )}
+              ) : null}
             </div>
 
             {selectedTask ? (
@@ -1080,18 +1099,96 @@ export default function ProjectDetail() {
                 onArchive={() =>
                   archiveTask
                     .mutateAsync(taskCommandVariables(selectedTask))
-                    .then(() => updateSearchParams({ task_id: null }))
+                    .then(() =>
+                      updateSearchParams({
+                        task_id: null,
+                        execution_records: null,
+                      })
+                    )
                 }
                 onDelete={() =>
                   deleteTask
                     .mutateAsync(taskCommandVariables(selectedTask))
-                    .then(() => updateSearchParams({ task_id: null }))
+                    .then(() =>
+                      updateSearchParams({
+                        task_id: null,
+                        execution_records: null,
+                      })
+                    )
                 }
               />
             ) : null}
           </div>
         </PlanningTabs>
       </Card>
+      <footer className="folio-project-footer">
+        <div>
+          <Link className="td-back-link" to="/projects">
+            ← 返回项目
+          </Link>
+          <span className="project-kind-label">
+            {project.kind === 'learning' ? '学习项目' : '标准项目'} ·{' '}
+            {project.horizon === 'short' ? '短期' : '长期'}
+          </span>
+        </div>
+        <div className="td-page-actions">
+          {project.status === 'planning' ? (
+            <button
+              type="button"
+              className="td-secondary-action td-start-project-action"
+              disabled={activateProject.isPending}
+              onClick={() => void startProject()}
+            >
+              <Play fill="currentColor" aria-hidden="true" />
+              {activateProject.isPending ? '正在开始…' : '开始项目'}
+            </button>
+          ) : null}
+          {project.kind === 'learning' ? (
+            roadmapQuery.data ? (
+              <Link
+                className="td-roadmap-action"
+                to={`/projects/${encodeURIComponent(project.id)}/roadmap`}
+              >
+                <MapIcon aria-hidden="true" />
+                打开学习 Roadmap
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="td-roadmap-action"
+                disabled={roadmapQuery.isLoading}
+                onClick={() => setRoadmapDialogOpen(true)}
+              >
+                <WandSparkles aria-hidden="true" />
+                生成学习 Roadmap
+              </button>
+            )
+          ) : null}
+          {project.status === 'active' || project.status === 'paused' ? (
+            <button
+              type="button"
+              className="td-secondary-action"
+              disabled={completingProject || projectQuery.isFetching}
+              onClick={() => void requestCompletion()}
+            >
+              {completingProject ? '正在完成…' : '完成项目'}
+            </button>
+          ) : null}
+          {project.status === 'completed' ? (
+            <span role="status">项目已完成</span>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={
+              project.status !== 'active' && project.status !== 'planning'
+            }
+            onClick={() => openPlanCapture(project.id)}
+          >
+            生成计划
+          </Button>
+        </div>
+      </footer>
 
       {projectActionDialog === 'edit' ? (
         <div
@@ -1602,4 +1699,26 @@ function priorityText(priority: number) {
   if (priority === 2) return '高优先级'
   if (priority === 1) return '中优先级'
   return '普通'
+}
+
+function noteUpdateTime(seconds: number) {
+  const date = new Date(seconds * 1000)
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+  const day =
+    date.toDateString() === today.toDateString()
+      ? '今天'
+      : date.toDateString() === yesterday.toDateString()
+        ? '昨天'
+        : date.toLocaleDateString('zh-CN')
+  return (
+    day +
+    ' ' +
+    date.toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  )
 }

@@ -37,6 +37,17 @@ describe('Login', () => {
     })
   })
 
+  it('explains password recovery without submitting the login form', async () => {
+    render(<MemoryRouter><Login /></MemoryRouter>)
+    const user = userEvent.setup()
+    const help = screen.getByRole('button', { name: '忘记密码？' })
+    await user.click(help)
+    expect(screen.getByText(/请联系管理员设置临时密码/)).toBeVisible()
+    await user.click(help)
+    expect(help).toHaveAttribute('aria-expanded', 'false')
+    expect(login).not.toHaveBeenCalled()
+  })
+
   it('submits credentials to the auth API', async () => {
     const user = userEvent.setup()
     render(
@@ -108,6 +119,8 @@ describe('Login', () => {
 
     expect(screen.queryByRole('link', { name: '创建工作区' })).not.toBeInTheDocument()
     expect(screen.getByText('需要账号？请联系管理员创建账号')).toBeVisible()
+    expect(screen.getByRole('heading', {name:'我的工作台'})).toBeVisible()
+    expect(screen.getByLabelText('密码')).toHaveAttribute('type','password')
   })
   it('renders GitHub login as a full-page link when provider is enabled', async () => {
     render(
@@ -118,6 +131,7 @@ describe('Login', () => {
 
     const link = await screen.findByRole('link', { name: /GitHub/ })
     expect(link).toHaveAttribute('href', '/api/auth/github/start?next=%2Ftasks')
+    expect(screen.getByText('或使用邮箱登录')).toBeVisible()
   })
 
   it('hides GitHub login when provider list does not include GitHub', async () => {
@@ -131,6 +145,7 @@ describe('Login', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('link', { name: /GitHub/ })).not.toBeInTheDocument()
+      expect(screen.queryByText('或使用邮箱登录')).not.toBeInTheDocument()
     })
   })
 
@@ -145,6 +160,7 @@ describe('Login', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('link', { name: /GitHub/ })).not.toBeInTheDocument()
+      expect(screen.queryByText('或使用邮箱登录')).not.toBeInTheDocument()
     })
   })
 

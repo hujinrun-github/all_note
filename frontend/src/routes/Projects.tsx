@@ -18,7 +18,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { ProjectImage } from '../components/personalWorkspace/WorkspaceOverview'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import {
   type ProjectHorizon,
@@ -67,7 +68,19 @@ function systemRoleLabel(project: ProjectV2) {
 export default function Projects() {
   const [kind, setKind] = useState<ProjectKind | ''>('')
   const [horizon, setHorizon] = useState<ProjectHorizon | ''>('')
-  const [creating, setCreating] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const creating = params.get('create') === '1'
+  function setCreating(open: boolean) {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+        if (open) next.set('create', '1')
+        else next.delete('create')
+        return next
+      },
+      { replace: true }
+    )
+  }
   const [name, setName] = useState('')
   const [newKind, setNewKind] = useState<ProjectKind>('standard')
   const [newHorizon, setNewHorizon] = useState<ProjectHorizon>('short')
@@ -336,16 +349,14 @@ export default function Projects() {
                   key={project.id}
                 >
                   <Link className="projects-row-main" to={projectPath}>
-                    <span className="projects-row-icon" aria-hidden="true">
-                      <ProjectIcon size={18} strokeWidth={1.6} />
-                    </span>
+                    <ProjectImage project={project} />
                     <span className="projects-row-copy">
                       <strong>{project.name}</strong>
                       <small>{systemRoleLabel(project)}</small>
                       <small aria-label={`${project.name}进度`}>
                         {project.summary.completion_percent === null
                           ? project.summary.has_open_ended_recurrence
-                            ? '持续推进'
+                            ? '持续进行'
                             : '暂无可计算进度'
                           : `已完成 ${project.summary.completion_percent}%`}
                         {' · '}

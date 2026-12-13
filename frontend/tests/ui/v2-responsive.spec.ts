@@ -472,6 +472,65 @@ test.beforeEach(async ({ page }, info) =>
   fixtureAPI(page, info.title.startsWith('changes the weekly meeting time'))
 )
 
+test('keeps project filters, calendar navigation and note reading usable across sections', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/tasks')
+  const project = page.getByRole('combobox', { name: '按项目筛选' })
+  if (isMobile) await project.selectOption('personal')
+  else await page.getByRole('button', { name: '筛选项目 个人事务' }).click()
+  await expect(project).toHaveValue('personal')
+  await expect(page.getByRole('heading', { name: /10月2日/ })).toBeVisible()
+  await expect(page.getByText(title, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(project).toHaveValue('')
+  await expectNoPageOverflow(page)
+
+  await page.goto('/calendar')
+  const item = page.getByRole('button', { name: /编辑日程：整理本周产品反馈/ })
+  await expect(item).toBeVisible()
+  if (isMobile)
+    await page
+      .getByRole('combobox', { name: '日历项目筛选' })
+      .selectOption('learning')
+  else {
+    await page.getByRole('button', { name: '定位到2026-10-01' }).click()
+    await expect(
+      page.getByRole('button', { name: '定位到2026-10-01' })
+    ).toHaveAttribute('aria-pressed', 'true')
+    await page
+      .getByRole('group', { name: '日历项目筛选' })
+      .getByRole('button', { name: '日语学习' })
+      .click()
+  }
+  await expect(item).toHaveCount(0)
+  await page.getByRole('button', { name: '新增日程', exact: true }).click()
+  await expect(
+    page.getByRole('combobox', { name: '日程归属项目' })
+  ).toHaveValue('learning')
+  await page.getByRole('button', { name: '关闭新增日程' }).click()
+  await expectNoPageOverflow(page)
+
+  await page.goto('/notes')
+  if (isMobile) {
+    await page.getByRole('button', { name: /筛选笔记/ }).click()
+    await expect(page.getByLabel('笔记分类')).toBeVisible()
+    await page.getByRole('button', { name: /收起筛选/ }).click()
+    await page.getByRole('button', { name: /产品反馈记录.*整理本周/ }).click()
+    await expect(page.getByRole('dialog', { name: /笔记预览/ })).toBeVisible()
+  } else {
+    await page.getByRole('button', { name: '专注阅读' }).click()
+    await expect(page.getByLabel('搜索笔记', { exact: true })).toBeHidden()
+    await expect(
+      page.getByRole('heading', { name: '产品反馈记录' })
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByLabel('搜索笔记', { exact: true })).toBeVisible()
+  }
+  await expectNoPageOverflow(page)
+})
+
 test('task workbench trusts facets and loads only the active calendar-week content', async ({
   page,
 }, info) => {
@@ -846,7 +905,7 @@ test('project cards use summaries without loading task or occurrence collections
     page.getByText('已完成 25% · 9 个待执行', { exact: true })
   ).toBeVisible()
   await expect(page.getByLabel('日语学习进度', { exact: true })).toHaveText(
-    '持续推进 · 3 个待执行'
+    '持续进行 · 3 个待执行'
   )
   expect(
     requests.filter((url) =>
@@ -1046,7 +1105,50 @@ test('tablet desktop layout keeps shortcuts reachable with either sidebar width'
   await expectUsableShortcuts()
 })
 
-test('desktop sidebar and account controls open the expected destinations', async ({
+test('project directory opens the selected project and completes only today’s occurrence', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/')
+  const directory = page.getByRole('region', { name: '我的项目' })
+  const personal = directory.getByRole('link', { name: /个人事务/ })
+  const navigationErrors: string[] = []
+  page.on('console', (message) => {
+    if (
+      message.type() === 'error' &&
+      /ErrorBoundary|Importing a module script failed/.test(message.text())
+    )
+      navigationErrors.push(message.text())
+  })
+  await personal.click()
+  await expect(personal).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(/\/projects\/personal$/)
+  const today = page.getByRole('region', { name: '今天的任务' })
+  // The directory is already mounted while the lazy detail route is loading.
+  await expect(today.getByText(title, { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(today.getByText(title, { exact: true })).toBeVisible()
+  await expect(today.getByText('全天')).toBeVisible()
+  await expectNoPageOverflow(page)
+  await today.getByRole('button', { name: `完成${title}` }).click()
+  await expect(today.getByText('今天没有待办任务')).toBeVisible()
+  await expect(page.getByLabel('项目进度 3/8')).toBeVisible()
+  if (!isMobile) {
+    await page.getByRole('link', { name: '今天 8' }).click()
+    await expect(page).toHaveURL(/view=today/)
+    await expect(page.getByRole('link', { name: '收件箱 0' })).toHaveAttribute(
+      'href',
+      '/inbox'
+    )
+  }
+  await directory.getByRole('link', { name: '新建项目' }).click()
+  await expect(page.getByRole('textbox', { name: '项目名称' })).toBeVisible()
+  await page.getByRole('button', { name: '关闭新建项目' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  expect(navigationErrors).toEqual([])
+})
+
+test('desktop top navigation, project directory and account controls open the expected destinations', async ({
   page,
   isMobile,
 }) => {
@@ -1069,6 +1171,12 @@ test('desktop sidebar and account controls open the expected destinations', asyn
   ] as const
 
   for (const [label, path, heading] of destinations) {
+    if (['收件箱', '搜索', '每日总结'].includes(label)) {
+      await navigation.getByRole('button', { name: '更多' }).click()
+      await expect(
+        navigation.getByRole('link', { name: '账号管理' })
+      ).toHaveCount(0)
+    }
     await navigation.getByRole('link', { name: label, exact: true }).click()
     await expect(page).toHaveURL(
       new RegExp(`${path === '/' ? '/$' : `${path}$`}`)
@@ -1078,6 +1186,7 @@ test('desktop sidebar and account controls open the expected destinations', asyn
     ).toBeVisible()
   }
 
+  await navigation.getByRole('link', { name: '工作台' }).click()
   await page.getByRole('button', { name: '收起侧边栏' }).click()
   await expect(page.getByRole('button', { name: '展开侧边栏' })).toBeVisible()
   await page.getByRole('button', { name: '展开侧边栏' }).click()
@@ -1550,7 +1659,7 @@ test('small screens keep navigation and long forms reachable', async ({
   await expect(page.getByRole('heading', { name: '笔记库' })).toBeVisible()
   await expectNoPageOverflow(page)
   await page.screenshot({ path: info.outputPath('small-notes.png') })
-  const topbar = await page.locator('.workspace-topbar').boundingBox()
+  const topbar = await page.getByRole('banner').boundingBox()
   const actions = await page
     .getByRole('button', { name: '新建笔记' })
     .boundingBox()

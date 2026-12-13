@@ -13,7 +13,7 @@ export function PlanningHeading({
   id: string
   title: string
   date?: string
-  description: string
+  description?: string
   children?: ReactNode
 }) {
   return (
@@ -30,9 +30,11 @@ export function PlanningHeading({
             <time className="text-sm text-muted-foreground">{date}</time>
           ) : null}
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
       {children ? (
         <div className="flex shrink-0 flex-wrap gap-2 [&>[data-slot=button]]:min-h-11">
@@ -48,6 +50,7 @@ export function PlanningTabs<T extends string>({
   value,
   tabs,
   onChange,
+  actions,
   children,
 }: {
   label: string
@@ -59,6 +62,7 @@ export function PlanningTabs<T extends string>({
     accessibleLabel?: string
   }>
   onChange: (value: T) => void
+  actions?: ReactNode
   children: ReactNode
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -89,25 +93,28 @@ export function PlanningTabs<T extends string>({
         if (tab) onChange(tab.id)
       }}
     >
-      <div
-        ref={scrollerRef}
-        className="planning-tab-scroll min-w-0 overflow-x-auto border-b border-border px-3 py-2 sm:px-4"
-      >
-        <TabsList aria-label={label} className="planning-tabs">
-          {tabs.map(({ id, label, count, accessibleLabel }) => (
-            <TabsTrigger
-              key={id}
-              value={id}
-              aria-label={accessibleLabel}
-              ref={id === value ? selectedTabRef : undefined}
-            >
-              {label}{' '}
-              {count === undefined ? null : (
-                <Badge variant="secondary">{count}</Badge>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <div className="folio-tab-bar">
+        <div
+          ref={scrollerRef}
+          className="planning-tab-scroll min-w-0 overflow-x-auto border-b border-border px-3 py-2 sm:px-4"
+        >
+          <TabsList aria-label={label} className="planning-tabs">
+            {tabs.map(({ id, label, count, accessibleLabel }) => (
+              <TabsTrigger
+                key={id}
+                value={id}
+                aria-label={accessibleLabel}
+                ref={id === value ? selectedTabRef : undefined}
+              >
+                {label}{' '}
+                {count === undefined ? null : (
+                  <Badge variant="secondary">{count}</Badge>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        {actions}
       </div>
       {tabs.map(({ id }) => (
         <TabsContent key={id} value={id} className="min-w-0">
