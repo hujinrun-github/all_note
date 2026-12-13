@@ -1,0 +1,258 @@
+.td-section-heading.project-batch-heading {
+  min-height: 50px;
+  gap: 10px;
+}
+.project-batch-heading > strong {
+  margin-right: auto;
+}
+.td-project-task-list {
+  container-name: project-tasks;
+  container-type: inline-size;
+}
+.project-batch-bar,
+.project-batch-selection,
+.project-batch-actions,
+.project-batch-selection label,
+.project-batch-review footer,
+.project-batch-review label.is-danger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-batch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--card);
+  padding-block: 10px;
+  border-block: 1px solid var(--border);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.project-batch-selection {
+  padding-left: 11px;
+  gap: 12px;
+}
+.project-batch-selection strong,
+.project-batch-review li svg {
+  color: var(--primary);
+}
+.project-batch-selection label,
+.td-project-task.is-picking,
+.project-batch-review label.is-danger {
+  cursor: pointer;
+}
+.project-batch-selection input,
+.td-project-task.is-picking input,
+.project-batch-review input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+.project-batch-actions [data-slot='native-select-wrapper'] {
+  width: 82px;
+}
+.td-project-task.is-picking {
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 12px;
+  scroll-margin-top: 120px;
+}
+.td-project-task.is-picking input {
+  grid-row: span 2;
+  align-self: center;
+}
+.td-project-detail-v3 .td-project-task.is-picking:not(.is-selected):hover {
+  background: var(--muted);
+  box-shadow: none;
+}
+.td-project-detail-v3 .td-project-task.is-picking.is-selected {
+  background: var(--accent);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.td-project-task-list .td-project-task-title h3 {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.td-project-task-list .td-project-task-meta {
+  font-size: 12px;
+}
+.project-batch-result {
+  scroll-margin-top: 112px;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px 42px 12px 14px;
+  background: var(--accent);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.project-batch-result[role='alert'] {
+  background: #fff5ef;
+}
+.project-batch-result > :last-child {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+.workspace-modal.project-batch-dialog {
+  width: 490px;
+  max-width: calc(100vw - 28px);
+  background: var(--card);
+  color: var(--foreground);
+}
+.project-batch-review {
+  padding: clamp(18px, 4vw, 28px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  font-size: 14px;
+}
+.project-batch-review h2 {
+  font-family: var(--display);
+  font-size: 25px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.project-batch-review p,
+.project-batch-review li.is-skipped,
+.project-batch-review li.is-skipped svg {
+  color: var(--muted-foreground);
+}
+.project-batch-review .is-danger {
+  color: var(--destructive);
+}
+.project-batch-choice {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-batch-choice [data-slot='native-select-wrapper'] {
+  width: 100%;
+}
+.project-batch-review ul {
+  max-height: min(34dvh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 10px 0 0;
+  border-block: 1px solid var(--border);
+}
+.project-batch-review li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 11px 0;
+  overflow-wrap: anywhere;
+}
+.project-batch-review li + li {
+  border-top: 1px solid var(--border);
+}
+.project-batch-review li span {
+  flex: 1 1 150px;
+}
+.project-batch-review li svg {
+  width: 16px;
+  height: 16px;
+}
+.project-batch-review small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.project-batch-review footer {
+  justify-content: flex-end;
+}
+@container project-tasks (max-width: 700px) {
+  .project-batch-selection,
+  .project-batch-actions {
+    width: 100%;
+    gap: 5px;
+  }
+  .project-batch-selection strong {
+    margin-right: auto;
+    margin-left: 5px;
+  }
+  .project-batch-actions {
+    justify-content: space-between;
+  }
+  .project-batch-actions button {
+    flex: auto;
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .project-batch-actions button,
+  .project-batch-actions select {
+    height: 38px;
+  }
+}
+@container project-tasks (max-width: 390px) {
+  .project-batch-heading > span,
+  .project-batch-actions button svg {
+    display: none;
+  }
+  .project-batch-selection button {
+    padding-inline: 4px;
+  }
+}
+
+.project-task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.project-task-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 10px;
+  min-height: 32px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.project-task-filters button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.project-task-filters button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 600;
+}
+.project-task-filters button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.project-task-filters span {
+  font-size: 12px;
+}
+.project-task-filter-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding-block: 44px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+@container project-tasks (max-width: 730px) {
+  .project-task-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
+    gap: 4px;
+  }
+  .project-task-filters button {
+    padding-inline: 2px;
+    min-height: 36px;
+    gap: 4px;
+    font-size: 13px;
+  }
+}

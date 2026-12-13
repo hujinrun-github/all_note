@@ -132,6 +132,63 @@ describe('Project detail v2', () => {
     } as unknown as ReturnType<typeof roadmapHooks.useGenerateRoadmapMutation>)
   })
 
+  it('filters task definitions by lifecycle, independently of execution records and project totals', async () => {
+    const user = userEvent.setup()
+    const statuses = [
+      'active',
+      'draft',
+      'paused',
+      'completed',
+      'cancelled',
+      'archived',
+    ] as const
+    vi.mocked(taskHooks.useTaskDefinitions).mockReturnValue({
+      data: statuses.map((status, index) => ({
+        ...taskDefinition,
+        id: 'task-' + (index + 1),
+        title: '任务 ' + status,
+        lifecycle_status: status,
+      })),
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useTaskDefinitions>)
+    vi.mocked(taskHooks.useOccurrences).mockReturnValue({
+      data: [openOccurrence, { ...openOccurrence, id: 'second' }],
+      isLoading: false,
+    } as ReturnType<typeof taskHooks.useOccurrences>)
+    renderDetail('/projects/project-1?section=tasks&task_status=unknown')
+    const list = () => within(screen.getByRole('list', { name: '项目任务' }))
+    const filter = (name: string) => list().getByRole('button', { name })
+    expect(filter('全部 6')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(filter('未完成 3'))
+    expect(
+      list()
+        .getAllByRole('heading')
+        .map((row) => row.textContent)
+    ).toEqual(['任务 active', '任务 draft', '任务 paused'])
+    const names = ['进行中', '草稿', '已暂停', '已完成', '已取消', '已归档']
+    for (const [index, status] of statuses.entries()) {
+      await user.click(filter(names[index] + ' 1'))
+      expect(list().getByRole('heading')).toHaveTextContent('任务 ' + status)
+    }
+    expect(screen.getByLabelText('项目进度 2/8')).toBeVisible()
+  })
+
+  it('keeps matching task details and closes a record panel hidden by a filter', async () => {
+    const user = userEvent.setup()
+    renderDetail(
+      '/projects/project-1?section=tasks&task_id=task-1&execution_records=1'
+    )
+    await user.click(screen.getByRole('button', { name: '进行中 1' }))
+    expect(
+      screen.getByRole('button', { name: '执行记录（1）' })
+    ).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: '已完成 0' }))
+    expect(
+      screen.queryByRole('button', { name: '执行记录（1）' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看全部任务' })).toBeVisible()
+  })
+
   it('creates a task in the current project and shows only the task lifecycle in the list', async () => {
     renderDetail()
     const user = userEvent.setup()

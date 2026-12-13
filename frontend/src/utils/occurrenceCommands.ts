@@ -24,3 +24,13 @@ export function occurrenceCommandVariables(
     },
   }
 }
+
+export function taskRevisions(task: TaskV2, occurrences: OccurrenceV2[]) {
+  return {
+    expected_task_revision: task.revision,
+    expected_schedule_revision: task.schedule_revision,
+    expected_occurrence_revisions: Object.fromEntries(
+      occurrences.map(({ id, revision }) => [id, revision])
+    ),
+  }
+}

@@ -36,7 +36,6 @@ import {
   OccurrenceRow,
   ExecutionStatusLabel,
   TaskDefinitionInspector,
-  TaskLifecycleStatusLabel,
   formatOccurrenceSchedule,
 } from '../components/taskDomain/TaskDomainWorkspace'
 import {
@@ -69,7 +68,16 @@ import {
   useUpdateProjectMutation,
   useUpdateTaskDefinitionMutation,
 } from '../hooks/useTaskDomain'
-import { occurrenceCommandVariables } from '../utils/occurrenceCommands'
+import { ProjectTaskList } from '../components/taskDomain/ProjectTaskList'
+import {
+  matchesProjectTaskFilter,
+  parseProjectTaskFilter,
+  type ProjectTaskFilter,
+} from '../components/taskDomain/projectTaskStatus'
+import {
+  occurrenceCommandVariables,
+  taskRevisions as buildTaskRevisions,
+} from '../utils/occurrenceCommands'
 
 const terminalStatuses = new Set(['done', 'skipped', 'cancelled'])
 
@@ -107,6 +115,7 @@ export default function ProjectDetail() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedSection = searchParams.get('section') as ProjectSection | null
   const selectedTaskID = searchParams.get('task_id') ?? ''
+  const taskFilter = parseProjectTaskFilter(searchParams.get('task_status'))
   const [completionDecisionOpen, setCompletionDecisionOpen] = useState(false)
   const [completionDecision, setCompletionDecision] = useState<
     'choose' | 'move'
@@ -283,6 +292,15 @@ export default function ProjectDetail() {
     setSearchParams(next)
   }
 
+  function changeTaskFilter(next: ProjectTaskFilter) {
+    const hideDetails =
+      selectedTask && !matchesProjectTaskFilter(selectedTask, next)
+    updateSearchParams({
+      task_status: next === 'all' ? null : next,
+      ...(hideDetails ? { task_id: null, execution_records: null } : {}),
+    })
+  }
+
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (title.trim() === '' || projectID === '') return
@@ -310,6 +328,10 @@ export default function ProjectDetail() {
       ) {
         updateSearchParams({
           section: 'tasks',
+          task_status:
+            created?.task && matchesProjectTaskFilter(created.task, taskFilter)
+              ? searchParams.get('task_status')
+              : null,
           task_id: null,
           execution_records: null,
         })
@@ -461,17 +483,9 @@ export default function ProjectDetail() {
 
   function taskRevisions(taskID: string) {
     const task = tasksByID.get(taskID)
-    if (!task) return null
-    return {
-      expected_task_revision: task.revision,
-      expected_schedule_revision: task.schedule_revision,
-      expected_occurrence_revisions: Object.fromEntries(
-        (occurrencesByTask.get(taskID) ?? []).map((occurrence) => [
-          occurrence.id,
-          occurrence.revision,
-        ])
-      ),
-    }
+    return task
+      ? buildTaskRevisions(task, occurrencesByTask.get(taskID) ?? [])
+      : null
   }
 
   function taskCommandVariables(task: TaskV2) {
@@ -600,7 +614,9 @@ export default function ProjectDetail() {
       : []
   const showTaskList =
     activeSection === 'tasks' ||
-    (activeSection === 'overview' && !completionDataUnavailable)
+    (activeSection === 'overview' &&
+      tasksQuery.data !== undefined &&
+      occurrencesQuery.data !== undefined)
   const now = new Date()
   const notes = (
     <section className="folio-notes" aria-label="关联笔记">
@@ -895,93 +911,39 @@ export default function ProjectDetail() {
                         onGenerate={() => setRoadmapDialogOpen(true)}
                       />
                     ) : null}
-                    <div
-                      className="td-project-task-list"
-                      role="list"
-                      aria-label="项目任务"
-                    >
-                      <header className="td-section-heading">
-                        <strong>项目任务</strong>
-                        <span>
-                          {project.status === 'active'
-                            ? '新建任务默认进行中'
-                            : '当前项目的任务'}
-                        </span>
-                      </header>
-                      {(tasksQuery.data ?? []).map((task) => {
-                        const occurrences = occurrencesByTask.get(task.id) ?? []
-                        return (
-                          <article
-                            className={`td-project-task ${
-                              selectedTaskID === task.id ? 'is-selected' : ''
-                            }`}
-                            role="listitem"
-                            tabIndex={0}
-                            key={task.id}
-                            onClick={() =>
-                              updateSearchParams({
-                                task_id: task.id,
-                                execution_records: null,
-                              })
-                            }
-                            onKeyDown={(event) => {
-                              if (
-                                event.target === event.currentTarget &&
-                                (event.key === 'Enter' || event.key === ' ')
-                              ) {
-                                event.preventDefault()
-                                updateSearchParams({
-                                  task_id: task.id,
-                                  execution_records: null,
-                                })
-                              }
-                            }}
-                          >
-                            <div className="td-project-task-title">
-                              <h3>{task.title}</h3>
-                              <TaskLifecycleStatusLabel
-                                status={task.lifecycle_status}
-                                ariaLabel={`${task.title}任务状态`}
-                              />
-                            </div>
-                            <div className="td-project-task-meta">
-                              <span>{priorityText(task.priority)}</span>
-                              <span>{projectTaskSchedule(occurrences)}</span>
-                              <span>{occurrences.length} 次执行</span>
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="xs"
-                                aria-label={`查看${task.title}的执行记录`}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  updateSearchParams({
-                                    task_id: task.id,
-                                    execution_records: '1',
-                                  })
-                                }}
-                              >
-                                查看执行记录
-                              </Button>
-                            </div>
-                          </article>
-                        )
-                      })}
-                      {tasksByID.size === 0 ? (
-                        <div className="td-empty-state td-project-empty-state">
-                          <Plus aria-hidden="true" />
-                          <strong>项目还没有任务</strong>
-                          <span>先添加一个清晰、可以执行的行动。</span>
-                          <button
-                            type="button"
-                            onClick={() => setCreating(true)}
-                          >
-                            添加第一个任务
-                            <ArrowRight aria-hidden="true" />
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
+                    {tasksQuery.data === undefined ? (
+                      tasksQuery.isError ? (
+                        <p role="alert">项目任务加载失败，请刷新重试。</p>
+                      ) : (
+                        <p role="status">正在加载项目任务…</p>
+                      )
+                    ) : (
+                      <ProjectTaskList
+                        key={JSON.stringify([
+                          project.id,
+                          activeSection,
+                          taskFilter,
+                        ])}
+                        filter={taskFilter}
+                        onFilterChange={changeTaskFilter}
+                        project={project}
+                        tasks={tasksQuery.data}
+                        occurrencesByTask={occurrencesByTask}
+                        selectedTaskID={selectedTaskID}
+                        disabled={
+                          completionDataUnavailable ||
+                          commandBusy ||
+                          completeOccurrence.isPending
+                        }
+                        onCreate={() => setCreating(true)}
+                        onSelect={(taskID, records) =>
+                          updateSearchParams({
+                            task_id: taskID,
+                            execution_records: records ? '1' : null,
+                          })
+                        }
+                      />
+                    )}
                   </div>
                   {activeSection === 'overview' && !selectedTask ? (
                     <ProjectAgenda occurrences={occurrencesQuery.data ?? []} />
@@ -1676,29 +1638,6 @@ function ProjectHistory({ occurrences }: { occurrences: OccurrenceV2[] }) {
       ))}
     </div>
   )
-}
-
-function projectTaskSchedule(occurrences: OccurrenceV2[]) {
-  const upcoming = occurrences.filter(
-    (occurrence) => !terminalStatuses.has(occurrence.execution_status)
-  )
-  const dated = (upcoming.length > 0 ? upcoming : occurrences)
-    .filter(
-      (occurrence) => occurrence.planned_start_at || occurrence.planned_date
-    )
-    .sort((a, b) =>
-      (a.planned_start_at ?? a.planned_date ?? '').localeCompare(
-        b.planned_start_at ?? b.planned_date ?? ''
-      )
-    )
-  return dated[0] ? formatOccurrenceSchedule(dated[0]) : '未安排日期'
-}
-
-function priorityText(priority: number) {
-  if (priority >= 3) return '紧急'
-  if (priority === 2) return '高优先级'
-  if (priority === 1) return '中优先级'
-  return '普通'
 }
 
 function noteUpdateTime(seconds: number) {
