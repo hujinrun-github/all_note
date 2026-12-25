@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Scan staged changes for secrets before allowing a commit.
+#
+# Install once per clone:
+#   ln -s ../../scripts/gitleaks-pre-commit .git/hooks/pre-commit
+#
+# Requires gitleaks (brew install gitleaks). If gitleaks is not installed the
+# hook warns and lets the commit through, so local development is never
+# blocked; the authoritative enforcement is the gitleaks CI job.
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "WARNING: gitleaks is not installed; skipping staged secret scan." >&2
+  echo "Install it with: brew install gitleaks" >&2
+  exit 0
+fi
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+if ! gitleaks protect --staged --config .gitleaks.toml --redact; then
+  cat >&2 <<'MSG'
+
+gitleaks found what looks like a secret in the staged changes.
+Do not commit credentials. Move them to a secret manager or environment
+variables and use placeholders (e.g. <PG_PASSWORD>) in tracked files.
+
+MSG
+  exit 1
+fi

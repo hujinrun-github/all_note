@@ -1,0 +1,14 @@
+title = "all_note secret scanning"
+
+# Start from the well-maintained default rule set and only carve out
+# paths that legitimately contain credential-looking strings.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dependency lockfiles are not a secret store"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)yarn\.lock$''',
+]

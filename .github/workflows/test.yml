@@ -161,3 +161,18 @@ jobs:
         run: go test ./internal/japaneseintegration -count=1
       - name: MinIO adapter contract
         run: make test-object-minio
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Scans the PR diff for newly introduced secrets. Repository owners that
+      # belong to an organization must set the GITLEAKS_LICENSE repository
+      # secret; personal accounts work with GITHUB_TOKEN alone.
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
