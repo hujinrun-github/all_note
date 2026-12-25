@@ -76,16 +76,16 @@ FLOWSPACE_DATABASE_URL="postgres://user:password@host:port/dbname?sslmode=disabl
 **示例 — 日常开发（测试库）：**
 
 ```bash
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace_test?sslmode=disable" make dev
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace_test?sslmode=disable" make dev
 ```
 
 **示例 — 正式库：**
 
 ```bash
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace?sslmode=disable" make dev-prod
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace?sslmode=disable" make dev-prod
 ```
 
-> **项目默认 PostgreSQL 地址**：`192.168.1.13:19588`，用户 `postgres`，密码 `<PG_PASSWORD>`。
+> **项目默认 PostgreSQL 地址**：`192.168.1.13:19588`，用户 `<PG_USER>`，密码 `<PG_PASSWORD>`（凭据从团队密码管理器获取，勿提交到仓库）。
 > 测试库名 `flowspace_test`，正式库名 `flowspace`。
 
 ### SQLite
@@ -139,7 +139,7 @@ go run ./cmd/server
 ```bash
 cd backend
 FLOWSPACE_SQLITE_PATH="flowspace.db" \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace?sslmode=disable" \
 go run ./cmd/migrate_sqlite_to_pg
 ```
 
@@ -279,12 +279,12 @@ Linux/macOS 使用 GNU Make 即可，Makefile 不依赖平台专属 shell 语法
 ```bash
 # 测试库
 FLOWSPACE_ENV=test \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace_test?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace_test?sslmode=disable" \
 go run ./cmd/server
 
 # 正式库
 FLOWSPACE_ENV=prod \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace?sslmode=disable" \
 go run ./cmd/server
 ```
 
@@ -292,7 +292,7 @@ PowerShell 写法：
 
 ```powershell
 $env:FLOWSPACE_ENV = "test"
-$env:FLOWSPACE_DATABASE_URL = "postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace_test?sslmode=disable"
+$env:FLOWSPACE_DATABASE_URL = "postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace_test?sslmode=disable"
 go run ./cmd/server
 ```
 
@@ -434,12 +434,12 @@ go build -o server ./cmd/server
 
 # 测试后端：4101 + flowspace_test
 FLOWSPACE_ENV=test \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace_test?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace_test?sslmode=disable" \
 ./server
 
 # 正式后端：4201 + flowspace
 FLOWSPACE_ENV=prod \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace?sslmode=disable" \
 ./server
 
 # === SQLite 模式 ===
@@ -481,14 +481,14 @@ VITE_BACKEND_PORT=4201 npx vite --port 4200 --host 127.0.0.1
 # PostgreSQL 模式 — 测试后端 + 测试前端
 cd /mnt/d/MyGitProject/all_note/backend && go build -o server ./cmd/server && \
 FLOWSPACE_ENV=test \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@192.168.1.13:19588/flowspace_test?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PG_HOST>:<PG_PORT>/flowspace_test?sslmode=disable" \
 ./server &
 cd /mnt/d/MyGitProject/all_note/frontend && VITE_BACKEND_PORT=4101 npx vite --port 4100 --host 127.0.0.1 &
 
 # PostgreSQL 模式 — 正式后端 + 正式前端
 cd ./backend && go build -o server ./cmd/server && \
 FLOWSPACE_ENV=prod \
-FLOWSPACE_DATABASE_URL="postgres://postgres:<PG_PASSWORD>@119.91.114.203:19588/flowspace?sslmode=disable" \
+FLOWSPACE_DATABASE_URL="postgres://<PG_USER>:<PG_PASSWORD>@<PROD_PG_HOST>:<PG_PORT>/flowspace?sslmode=disable" \
 ./server &
 cd ./frontend && VITE_BACKEND_PORT=4201 npx vite --port 4200 --host 127.0.0.1 &
 
@@ -549,3 +549,18 @@ GET    /api/today          # 今日视图聚合数据
 - **强调色**: `#b87333` 铜色
 - **标题字体**: Noto Serif SC (宋体)
 - **正文字体**: PingFang SC / Noto Sans SC
+
+## 凭据卫生（Secret hygiene）
+
+- **不要把真实凭据提交进仓库。** 文档、示例和配置里一律使用占位符（如 `<PG_PASSWORD>`、`<MINIO_PASSWORD>`、`<PROD_SSH_HOST>`），真实值存放在团队密码管理器或部署环境变量中。
+- **本地 pre-commit 扫描**：安装 gitleaks 后启用仓库自带的钩子，每次 commit 前自动扫描暂存区：
+
+  ```bash
+  brew install gitleaks
+  ln -s ../../scripts/gitleaks-pre-commit .git/hooks/pre-commit
+  ```
+
+  钩子在未安装 gitleaks 时只会警告并放行；权威拦截由 CI 完成。
+- **CI 强制扫描**：`.github/workflows/test.yml` 中的 `secret scan (gitleaks)` 任务使用 `gitleaks/gitleaks-action@v2` 扫描每个 PR 新引入的秘密。组织仓库需要在仓库 Settings → Secrets 中配置 `GITLEAKS_LICENSE`；个人仓库使用默认 `GITHUB_TOKEN` 即可。
+- **规则配置**：`.gitleaks.toml` 继承 gitleaks 默认规则集，仅对依赖锁文件做了 allowlist。新增误报请通过 allowlist regex 处理，不要关闭整个规则。
+- **数据库文件不入库**：`.gitignore` 已忽略所有 `*.db`。测试数据库只存在于本地运行机器上。

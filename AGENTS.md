@@ -7,7 +7,7 @@
 - Current host: `192.168.1.13`
 - Port: `19588`
 - User: `postgres`
-- Password: `<PG_PASSWORD>`
+- Password: `<PG_PASSWORD>`（凭据保存在团队密码管理器中，不要提交到仓库）
 - Command: `psql.exe -h 192.168.1.13 -p 19588 -U postgres`
 - Important: `192.168.1.70` and `192.168.1.20` are old PostgreSQL hosts and must not be used.
 
@@ -16,7 +16,7 @@
 - Endpoint: `http://192.168.1.13:19000`
 - Test bucket: `flowspace-test`
 - User: `tylerhu`
-- Password: `<MINIO_PASSWORD>`
+- Password: `<MINIO_PASSWORD>`（凭据保存在团队密码管理器中，不要提交到仓库）
 
 ## Default v2 runtime
 

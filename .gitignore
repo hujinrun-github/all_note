@@ -17,7 +17,7 @@ frontend/test-results/
 frontend/playwright-report/
 /dist/
 
-backend/*.db
+*.db
 backend/*.db-wal
 backend/*.db-shm
 backend/server
