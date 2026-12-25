@@ -195,7 +195,7 @@ jobs:
             else
               if [ -z "${FLOWSPACE_DATABASE_URL:-}" ]; then
                 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD or database URLs are required}"
-                POSTGRES_HOST="${POSTGRES_HOST:-119.91.114.203}"
+                : "${POSTGRES_HOST:?POSTGRES_HOST is required for the production database fallback path; set the GitHub Secret POSTGRES_HOST (or repository variable POSTGRES_HOST)}"
                 POSTGRES_PORT="${POSTGRES_PORT:-19588}"
                 POSTGRES_USER="${POSTGRES_USER:-postgres}"
                 POSTGRES_DB="${POSTGRES_DB:-flowspace_prod}"
@@ -205,7 +205,7 @@ jobs:
               FLOWSPACE_CONTROL_DATABASE_URL="$(database_url_for_name "$FLOWSPACE_DATABASE_URL" flowspace_control)"
             fi
 
-            MINIO_ENDPOINT="${MINIO_ENDPOINT:-http://119.91.114.203:19000}"
+            : "${MINIO_ENDPOINT:?MINIO_ENDPOINT is required; set the GitHub Secret MINIO_ENDPOINT (or repository variable MINIO_ENDPOINT)}"
             FLOWSPACE_ENABLE_MOBILE_SYNC_V1="${FLOWSPACE_ENABLE_MOBILE_SYNC_V1:-false}"
             FLOWSPACE_ENABLE_MOBILE_SYNC_V2="${FLOWSPACE_ENABLE_MOBILE_SYNC_V2:-true}"
             FLOWSPACE_ENABLE_TASK_DOMAIN_V2_ROUTING="${FLOWSPACE_ENABLE_TASK_DOMAIN_V2_ROUTING:-true}"
