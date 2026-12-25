@@ -160,6 +160,8 @@ func main() {
 		CodexSubscription:        codexSubscription,
 		AIChat:                   aiChat,
 		ContentImports:           contentImportService,
+
+		Environment: runtimeConfig.Environment,
 	}
 	if taskDomainRuntime != nil {
 		routerConfig.TaskDomainV2Runtime = taskDomainRuntime.application

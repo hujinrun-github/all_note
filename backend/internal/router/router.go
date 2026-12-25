@@ -42,6 +42,12 @@ type Config struct {
 	WorkspaceQueries         handler.WorkspaceQueryApplication
 	WebPlanning              *webplanning.Service
 	JapaneseIntegration      *japaneseintegration.Service
+
+	// Environment is the normalized runtime environment ("prod"/"test"). It is
+	// used by the CORS middleware so that an empty origin allowlist fails closed
+	// in production instead of falling back to the dev-only localhost origin.
+	Environment string
+
 	// Task-domain model-aware routing is intentionally opt-in. With both values
 	// nil the existing legacy Web routes remain unchanged. Once configured, the
 	// selector must prove legacy or v2 from durable workspace state on every
@@ -60,7 +66,7 @@ func Setup(cfg Config) *gin.Engine {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), middleware.CORS(cfg.Auth.AllowedOrigins))
+	r.Use(gin.Logger(), gin.Recovery(), middleware.CORS(cfg.Auth.AllowedOrigins, cfg.Environment))
 
 	api := r.Group("/api")
 	{
