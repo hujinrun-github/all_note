@@ -8,6 +8,8 @@ export interface TaskScheduleDraft {
   recurrenceType: RecurrenceType
   /** Explicit weekly days are used by the workday/weekend presets. */
   weeklyDays?: number[]
+  /** Weekly/monthly repeat interval; 1 (default) means every period. */
+  interval?: number
   timingType: TimingType
   startsOn: string
   startTime: string
@@ -83,7 +85,8 @@ export function buildTaskScheduleInput(
                 rule: recurrenceRule(
                   draft.recurrenceType,
                   draft.startsOn,
-                  draft.weeklyDays
+                  draft.weeklyDays,
+                  draft.interval
                 ),
               }),
         }
@@ -94,20 +97,23 @@ export function buildTaskScheduleInput(
 export function recurrenceRule(
   recurrenceType: Exclude<RecurrenceType, 'none'>,
   startsOn: string,
-  weeklyDays?: number[]
+  weeklyDays?: number[],
+  interval?: number
 ) {
   const date = new Date(`${startsOn}T12:00:00`)
+  const repeatInterval =
+    interval !== undefined && interval > 1 ? Math.floor(interval) : 1
   if (recurrenceType === 'weekly') {
     const selectedDays = normalizeWeeklyDays(weeklyDays ?? [])
     return {
-      interval: 1,
+      interval: repeatInterval,
       weekdays: selectedDays.length > 0 ? selectedDays : [date.getDay()],
     }
   }
   if (recurrenceType === 'monthly') {
-    return { interval: 1, month_days: [date.getDate()] }
+    return { interval: repeatInterval, month_days: [date.getDate()] }
   }
-  return { interval: 1 }
+  return { interval: repeatInterval }
 }
 
 export function TaskScheduleFields({

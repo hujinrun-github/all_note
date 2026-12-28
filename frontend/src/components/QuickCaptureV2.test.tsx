@@ -3,15 +3,23 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as taskHooks from '../hooks/useTaskDomain'
+import * as quickCaptureApi from '../api/quickCapture'
 import { QuickCaptureV2 } from './QuickCaptureV2'
 
 vi.mock('../hooks/useTaskDomain')
+vi.mock('../api/quickCapture')
 
 describe('QuickCaptureV2', () => {
   const createTask = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(quickCaptureApi.getQuickCaptureCapabilities).mockRejectedValue(
+      new Error('offline')
+    )
+    vi.mocked(quickCaptureApi.parseQuickCaptureWithAI).mockRejectedValue(
+      new Error('offline')
+    )
     vi.mocked(taskHooks.useProjects).mockReturnValue({
       data: [
         {
@@ -225,5 +233,228 @@ describe('QuickCaptureV2', () => {
     createTask.mockResolvedValueOnce({})
     await user.click(screen.getByRole('button', { name: '创建任务' }))
     await waitFor(() => expect(createTask).toHaveBeenCalledTimes(2))
+  })
+
+  describe('smart parsing (Tier 1)', () => {
+    beforeEach(() => {
+      vi.setSystemTime(new Date(2026, 11, 28, 9, 0))
+    })
+
+    it('routes #tags to the matching project and applies priority markers', async () => {
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+      await user.type(
+        screen.getByLabelText('快速捕获任务标题'),
+        '!!#日语学习 买牛奶'
+      )
+
+      expect(
+        screen.getByRole('combobox', { name: '归属项目' })
+      ).toHaveValue('learning-project')
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: 'learning-project',
+          title: '买牛奶',
+          priority: 2,
+        })
+      )
+    })
+
+    it('applies natural-language dates and clock times to the schedule', async () => {
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+      await user.type(
+        screen.getByLabelText('快速捕获任务标题'),
+        '明天下午3点 #日语 提交周报'
+      )
+
+      expect(screen.getByRole('status')).toHaveTextContent('已识别')
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: 'learning-project',
+          title: '提交周报',
+          schedule: expect.objectContaining({
+            recurrence_type: 'none',
+            timing_type: 'time_block',
+            starts_on: '2026-12-29',
+            local_start_time: '15:00',
+            duration_minutes: 60,
+          }),
+        })
+      )
+    })
+
+    it('turns per-weekday recurrence into the custom weekday picker', async () => {
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+      await user.type(screen.getByLabelText('快速捕获任务标题'), '每周一三五例会')
+
+      expect(
+        screen.getByRole('combobox', { name: '任务重复方式' })
+      ).toHaveValue('custom')
+      expect(screen.getByRole('status')).toHaveTextContent('每周重复')
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          schedule: expect.objectContaining({
+            recurrence_type: 'weekly',
+            rule: { interval: 1, weekdays: [1, 3, 5] },
+          }),
+        })
+      )
+    })
+
+    it('flags ambiguous schedule text without blocking creation', async () => {
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+      await user.type(screen.getByLabelText('快速捕获任务标题'), '下周提醒')
+
+      expect(screen.getByRole('status')).toHaveTextContent('歧义')
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '下周提醒' })
+      )
+    })
+  })
+
+  describe('AI parsing (Tier 2)', () => {
+    beforeEach(() => {
+      vi.setSystemTime(new Date(2026, 11, 28, 9, 0))
+    })
+
+    it('hides the AI button and shows the unavailability reason by default', async () => {
+      vi.mocked(quickCaptureApi.getQuickCaptureCapabilities).mockResolvedValue({
+        available: false,
+        reason: 'AI 智能解析未为此工作区启用。',
+      })
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'AI 智能解析' })
+        ).not.toBeInTheDocument()
+      )
+      expect(screen.getByText('AI 智能解析未为此工作区启用。')).toBeInTheDocument()
+
+      await user.type(screen.getByLabelText('快速捕获任务标题'), '记录想法')
+      expect(
+        screen.queryByRole('button', { name: 'AI 智能解析' })
+      ).not.toBeInTheDocument()
+    })
+
+    it('applies AI title, priority, project, and schedule to the form', async () => {
+      vi.mocked(quickCaptureApi.getQuickCaptureCapabilities).mockResolvedValue({
+        available: true,
+      })
+      vi.mocked(quickCaptureApi.parseQuickCaptureWithAI).mockResolvedValue({
+        title: '提交周报',
+        priority: 2,
+        project: '日语学习',
+        schedule: {
+          recurrence_type: 'none',
+          timing_type: 'time_block',
+          starts_on: '2026-12-29',
+          start_time: '15:00',
+          end_time: '17:00',
+        },
+        ambiguous: false,
+        source: 'llm',
+      })
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+
+      const aiButton = await screen.findByRole('button', { name: 'AI 智能解析' })
+      expect(aiButton).toBeDisabled()
+      await user.type(screen.getByLabelText('快速捕获任务标题'), '下周二下午三点写周报')
+      expect(aiButton).toBeEnabled()
+      await user.click(aiButton)
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('快速捕获任务标题')).toHaveValue('提交周报')
+      )
+      expect(screen.getByRole('combobox', { name: '归属项目' })).toHaveValue(
+        'learning-project'
+      )
+      expect(screen.getByLabelText('任务安排方式')).toHaveValue('time_block')
+      expect(screen.getByLabelText('任务执行日期')).toHaveValue('2026-12-29')
+      expect(screen.getByLabelText('任务开始时间')).toHaveValue('15:00')
+      expect(screen.getByLabelText('任务结束时间')).toHaveValue('17:00')
+
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: 'learning-project',
+          title: '提交周报',
+          priority: 2,
+          schedule: expect.objectContaining({
+            recurrence_type: 'none',
+            timing_type: 'time_block',
+            starts_on: '2026-12-29',
+            local_start_time: '15:00',
+            duration_minutes: 120,
+          }),
+        })
+      )
+    })
+
+    it('keeps the original text and surfaces an error when AI parsing fails', async () => {
+      vi.mocked(quickCaptureApi.getQuickCaptureCapabilities).mockResolvedValue({
+        available: true,
+      })
+      vi.mocked(quickCaptureApi.parseQuickCaptureWithAI).mockRejectedValue(
+        new Error('offline')
+      )
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+
+      await user.type(screen.getByLabelText('快速捕获任务标题'), '跟进合同续签')
+      await user.click(await screen.findByRole('button', { name: 'AI 智能解析' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'AI 解析失败，已保留原始内容，可直接创建任务。'
+      )
+      expect(screen.getByLabelText('快速捕获任务标题')).toHaveValue('跟进合同续签')
+
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '跟进合同续签' })
+      )
+    })
+
+    it('prefers the AI priority over local marker priority', async () => {
+      vi.mocked(quickCaptureApi.getQuickCaptureCapabilities).mockResolvedValue({
+        available: true,
+      })
+      vi.mocked(quickCaptureApi.parseQuickCaptureWithAI).mockResolvedValue({
+        title: '',
+        priority: 0,
+        ambiguous: false,
+        source: 'llm',
+      })
+      render(<QuickCaptureV2 />)
+      const user = userEvent.setup()
+
+      await user.type(
+        screen.getByLabelText('快速捕获任务标题'),
+        '!!!#日语学习 背单词'
+      )
+      await user.click(await screen.findByRole('button', { name: 'AI 智能解析' }))
+
+      await user.click(screen.getByRole('button', { name: '创建任务' }))
+
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: 'learning-project',
+          priority: 0,
+        })
+      )
+    })
   })
 })
