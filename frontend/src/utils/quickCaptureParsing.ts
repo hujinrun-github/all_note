@@ -190,12 +190,6 @@ function applyMonthDayDate(state: MutableState, day: number) {
   state.hasDate = true
 }
 
-function applyMonthDayText(state: MutableState, raw: string) {
-  const day = Number(raw)
-  if (day >= 1 && day <= 31) applyMonthDayDate(state, day)
-  else state.ambiguous = true
-}
-
 function applyRelativeDay(state: MutableState, token: string) {
   const offsets: Record<string, number> = {
     今天: 0,
@@ -299,11 +293,6 @@ function applyDateTokens(state: MutableState, text: string): string {
   removeFirst(PLAIN_WEEK_DAY, (match) => applyThisWeekDate(state, WEEKDAY_VALUES[match[1]]))
 
   return working
-}
-
-interface ClockResolution {
-  startMinutes: number
-  endMinutes?: number
 }
 
 function resolveClockHours(

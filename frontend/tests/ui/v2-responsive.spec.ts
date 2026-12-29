@@ -1584,8 +1584,10 @@ test('capture starts empty, keeps focus contained, and confirms successful creat
     (req) => req.url().endsWith('/api/tasks') && req.method() === 'POST'
   )
   await dialog.getByRole('button', { name: '创建任务' }).click()
+  // Smart parsing strips recognised date tokens from the title by design
+  // (see quickCaptureParsing.ts contract and its unit tests).
   expect((await request).postDataJSON()).toMatchObject({
-    title: '准备明天的项目评审',
+    title: '准备的项目评审',
     project_id: 'inbox',
   })
   await expect(dialog).not.toBeVisible()

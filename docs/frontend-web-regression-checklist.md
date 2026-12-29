@@ -71,6 +71,7 @@ GitHub `Quality gates` 已在每次生产分支更新和涉及 `frontend/**` 的
 | WEB-013 | 点击账号菜单“用户设置”                                           | 进入用户设置页，显示个人资料与服务设置导航                                         | 手工   |
 | WEB-014 | 点击“退出登录”                                                   | 会话清理并返回登录页；浏览器后退不能直接看到受保护数据                             | 发布后 |
 | WEB-015 | 登录页点击“忘记密码？”并再次点击 | 展开及收起管理员设置临时密码的说明，不提交登录表单 | 单元 |
+| WEB-016 | 使用弱密码（短于 8 位或缺少字母/数字）点击“登录” | 客户端不做强度拦截，请求原样发给服务端，错误提示以服务端返回为准；仅密码为空时阻止提交 | 单元（`Login.test.tsx`） |
 
 快速捕获智能解析新增覆盖（`src/components/QuickCaptureV2.test.tsx`、`src/utils/quickCaptureParsing.test.ts`，Vitest）：
 
@@ -342,3 +343,10 @@ P1 登录与核心路径：通过 / 失败
 - 今日采用本地日期重叠，本周从周一开始，本月采用自然月，逾期截点为本地当日开始，已完成覆盖全部历史；首页与任务工作台共用日期工具。补齐跨午夜、多日全天、23/25 小时日、午夜跳时和重复午夜测试，并同步规范服务端日期边界。
 - 改期冲突刷新同步更新详情、任务、历史、当前内容与计数；成功后用新版本重试，失败保留本地输入并阻止旧版本提交。对应成功、失败用例均通过。
 - 日期相关后端检查 `make format-check lint test-unit` 通过。前端 UI 验证使用隔离 v2 HTTP 夹具，不连接实际工作区数据库；本轮未部署。
+
+## 2026-12-30 前端 P0 修复批次 1（登录拦截）验证
+
+- `npm run test:regression` 全部通过：ESLint、Vitest、TypeScript 生产构建，以及桌面 Chrome、Android Chrome、iPhone WebKit 的 Playwright UI（118 通过、8 按设备配置跳过、0 失败）。
+- P0-1：登录页移除客户端密码强度校验（`isStrongEnough`），仅保留非空校验；服务端返回的认证错误原样展示。新增 `Login.test.tsx` 两个用例（弱密码直发服务端、空密码阻止提交），对应清单条目 WEB-016。
+- 修复 origin/master 既有 lint 破坏：删除 PR #63 遗留的死代码 `applyMonthDayText`、`ClockResolution`（`quickCaptureParsing.ts`，无引用）。
+- 修正既有 UI 用例期望：`v2-responsive.spec.ts` 快速捕获用例改为断言解析后的标题（智能解析按设计从标题移除已识别日期标记，见 QCAP-01）；该期望早于 PR #63，未随解析行为更新。
