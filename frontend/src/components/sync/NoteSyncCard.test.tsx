@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -145,15 +145,19 @@ describe('NoteSyncCard', () => {
 
   it('changing target requires confirmation', async () => {
     mockBinding(boundResponse(targets[0]))
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     renderCard()
 
     const selector = await findReadySelector()
     await waitFor(() => expect(selector).toHaveValue('obs-1'))
     await userEvent.selectOptions(selector, 'notion-1')
+    const cancelDialog = await screen.findByRole('dialog', { name: /这篇笔记已经绑定到/ })
+    expect(syncApi.putNoteSyncBinding).not.toHaveBeenCalled()
+    await userEvent.click(within(cancelDialog).getByRole('button', { name: '取消' }))
     expect(syncApi.putNoteSyncBinding).not.toHaveBeenCalled()
 
     await userEvent.selectOptions(selector, 'notion-1')
+    const confirmDialog = await screen.findByRole('dialog', { name: /这篇笔记已经绑定到/ })
+    await userEvent.click(within(confirmDialog).getByRole('button', { name: '确认更换' }))
     await waitFor(() =>
       expect(syncApi.putNoteSyncBinding).toHaveBeenCalledWith('note-1', {
         target_id: 'notion-1',
@@ -161,8 +165,6 @@ describe('NoteSyncCard', () => {
         confirm_changed_target: true,
       }),
     )
-
-    confirmSpy.mockRestore()
   })
 
   it('choosing do not sync deletes binding with expected fields', async () => {

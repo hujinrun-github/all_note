@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -168,12 +168,38 @@ describe('SyncSettingsPanel', () => {
   })
 
   it('deletes unused target', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     renderPanel()
 
     await userEvent.click(await screen.findByRole('button', { name: '删除同步目标 Personal Notion' }))
+    const dialog = await screen.findByRole('dialog', { name: /确定删除同步目标 Personal Notion 吗？/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
 
     await waitFor(() => expect(syncApi.deleteSyncTarget).toHaveBeenCalledWith('notion-1'))
-    confirmSpy.mockRestore()
+  })
+
+  it('keeps the target listed when the delete confirmation is cancelled', async () => {
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: '删除同步目标 Personal Notion' }))
+    const dialog = await screen.findByRole('dialog', { name: /确定删除同步目标 Personal Notion 吗？/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: /确定删除同步目标 Personal Notion 吗？/ })
+      ).not.toBeInTheDocument()
+    )
+    expect(syncApi.deleteSyncTarget).not.toHaveBeenCalled()
+  })
+
+  it('announces a failed delete with role=alert', async () => {
+    vi.mocked(syncApi.deleteSyncTarget).mockRejectedValueOnce(new APIError(500, 'delete_failed', '删除失败'))
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: '删除同步目标 Personal Notion' }))
+    const dialog = await screen.findByRole('dialog', { name: /确定删除同步目标 Personal Notion 吗？/ })
+    await userEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
+
+    expect(await screen.findByRole('alert')).toBeVisible()
   })
 })

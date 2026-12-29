@@ -3,6 +3,7 @@ import { projectMotif } from '../utils/projectMotif'
 import { BookOpen, Maximize2, Minimize2 } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
+import { useConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Input } from '../components/ui/input'
 import { useMemo, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -34,6 +35,8 @@ export default function Notes() {
   const [podcastImportOpen, setPodcastImportOpen] = useState(false)
   const [contentImportTrayOpen, setContentImportTrayOpen] = useState(false)
   const [createError, setCreateError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const { confirm, confirmDialog } = useConfirmDialog()
 
   const projectsQuery = useProjects()
   const allProjects = useMemo(
@@ -130,10 +133,20 @@ export default function Notes() {
   }
 
   async function handleDeleteNote(note: Note) {
-    if (!window.confirm(`确定删除“${note.title}”吗？`)) return
-    await deleteNote(note.id)
-    if (selectedNoteID === note.id) setSelectedNoteID('')
-    await notesQ.refetch()
+    const confirmed = await confirm({
+      message: `确定删除“${note.title}”吗？`,
+      confirmLabel: '确认删除',
+      destructive: true,
+    })
+    if (!confirmed) return
+    setDeleteError('')
+    try {
+      await deleteNote(note.id)
+      if (selectedNoteID === note.id) setSelectedNoteID('')
+      await notesQ.refetch()
+    } catch {
+      setDeleteError('删除笔记失败，请稍后重试。')
+    }
   }
 
   function selectProject(id = '', showUnassigned = false) {
@@ -292,6 +305,11 @@ export default function Notes() {
         {createError ? (
           <p className="mb-3 text-sm text-destructive" role="alert">
             {createError}
+          </p>
+        ) : null}
+        {deleteError ? (
+          <p className="mb-3 text-sm text-destructive" role="alert">
+            {deleteError}
           </p>
         ) : null}
 
@@ -560,6 +578,7 @@ export default function Notes() {
         onOpen={() => setContentImportTrayOpen(true)}
         onClose={() => setContentImportTrayOpen(false)}
       />
+      {confirmDialog}
     </section>
   )
 }

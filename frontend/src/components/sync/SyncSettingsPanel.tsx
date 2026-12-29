@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { SyncTarget } from '../../api/sync'
 import { useDeleteSyncTarget, useSaveSyncTarget, useSyncTargets } from '../../hooks/useSync'
+import { useConfirmDialog } from '../ui/ConfirmDialog'
 import { NotionSyncPanel } from './NotionSyncPanel'
 import { ObsidianSyncPanel } from './ObsidianSyncPanel'
 
@@ -50,6 +51,7 @@ export function SyncSettingsPanel({
   const saveTarget = useSaveSyncTarget()
   const deleteTarget = useDeleteSyncTarget()
   const targets = targetsQ.data ?? []
+  const { confirm, confirmDialog } = useConfirmDialog()
 
   async function handleMakeDefault(target: SyncTarget) {
     setMessage(null)
@@ -62,9 +64,13 @@ export function SyncSettingsPanel({
   }
 
   async function handleDeleteTarget(target: SyncTarget) {
-    setMessage(null)
-    const confirmed = window.confirm(`确定删除同步目标 ${target.name} 吗？`)
+    const confirmed = await confirm({
+      message: `确定删除同步目标 ${target.name} 吗？`,
+      confirmLabel: '确认删除',
+      destructive: true,
+    })
     if (!confirmed) return
+    setMessage(null)
     try {
       await deleteTarget.mutateAsync(target.id)
       setMessage({ tone: 'success', text: `${target.name} 已删除` })
@@ -154,13 +160,21 @@ export function SyncSettingsPanel({
           </aside>
 
           <div className="sync-settings-main">
-            {message && <p className={`sync-message sync-message-${message.tone}`}>{message.text}</p>}
+            {message && (
+              <p
+                className={`sync-message sync-message-${message.tone}`}
+                role={message.tone === 'error' ? 'alert' : undefined}
+              >
+                {message.text}
+              </p>
+            )}
             <div className="sync-tab-panel" role="tabpanel" aria-label={activeTab === 'obsidian' ? 'Obsidian 同步设置' : 'Notion 同步设置'}>
               {activeTab === 'obsidian' ? <ObsidianSyncPanel embedded /> : <NotionSyncPanel />}
             </div>
           </div>
         </div>
       </section>
+      {confirmDialog}
     </div>
   )
 }

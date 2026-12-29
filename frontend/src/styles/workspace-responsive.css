@@ -147,6 +147,24 @@ a {
 .schedule-dialog {
   width: 680px;
 }
+.confirm-dialog {
+  width: 420px;
+}
+.confirm-dialog-body {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+.confirm-dialog-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
 .workspace-modal .quick-capture-modal,
 .workspace-modal .schedule-create-dialog {
   width: 100%;
@@ -676,7 +694,8 @@ a {
     line-height: 1.6;
   }
   .quick-capture-actions > button,
-  .schedule-create-actions > button {
+  .schedule-create-actions > button,
+  .confirm-dialog-actions > button {
     flex: 1;
     justify-content: center;
     min-height: 46px;
