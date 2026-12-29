@@ -11911,6 +11911,13 @@ select {
   font-size: 13px;
 }
 
+.quick-capture-parse-hint {
+  color: var(--color-fs-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
 .quick-capture-actions {
   display: flex;
   justify-content: flex-end;

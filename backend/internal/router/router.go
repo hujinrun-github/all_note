@@ -227,6 +227,8 @@ func Setup(cfg Config) *gin.Engine {
 
 		protected.GET("/search", handler.Search(cfg.Store))
 		protected.POST("/japanese/furigana", handler.JapaneseFuriganaWithAI(cfg.AIChat))
+		protected.GET("/quick-capture/capabilities", handler.QuickCaptureParseCapabilities(cfg.AIChat))
+		protected.POST("/quick-capture/parse", handler.QuickCaptureParseWithAI(cfg.AIChat))
 	}
 
 	return r

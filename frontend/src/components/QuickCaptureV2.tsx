@@ -1,7 +1,19 @@
-import { type FormEvent, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from './ui/button'
 import { Modal } from './ui/Modal'
 
+import {
+  getQuickCaptureCapabilities,
+  parseQuickCaptureWithAI,
+  type QuickCaptureAISchedulePatch,
+  type QuickCaptureCapabilities,
+} from '../api/quickCapture'
 import {
   type ProjectV2,
   TaskDomainRevisionConflictError,
@@ -9,8 +21,14 @@ import {
 import { useCreateTaskMutation, useProjects } from '../hooks/useTaskDomain'
 import { useUIStore } from '../stores/ui'
 import {
+  parseQuickCaptureText,
+  type QuickCaptureParseResult,
+  type QuickCaptureSchedulePatch,
+} from '../utils/quickCaptureParsing'
+import {
   buildTaskScheduleInput,
   createTaskScheduleDraft,
+  type TaskScheduleDraft,
   TaskScheduleFields,
   taskScheduleValidationError,
 } from './taskDomain/TaskScheduleFields'
@@ -26,9 +44,45 @@ export function QuickCaptureV2() {
   const [selectedProjectID, setSelectedProjectID] = useState('')
   const [schedule, setSchedule] = useState(createTaskScheduleDraft)
   const [error, setError] = useState('')
-  const availableProjects = (projectsQuery.data ?? []).filter(
-    (project) => project.status !== 'completed' && project.status !== 'archived'
+  const [capabilities, setCapabilities] =
+    useState<QuickCaptureCapabilities | null>(null)
+  const [aiParsing, setAiParsing] = useState(false)
+  const [aiPriority, setAiPriority] = useState<number | null>(null)
+  const [aiError, setAiError] = useState('')
+  const availableProjects = useMemo(
+    () =>
+      (projectsQuery.data ?? []).filter(
+        (project) => project.status !== 'completed' && project.status !== 'archived'
+      ),
+    [projectsQuery.data]
   )
+  const parseResult = useMemo(
+    () => parseQuickCaptureText(title, { projects: availableProjects }),
+    [title, availableProjects]
+  )
+  const appliedParseKey = useRef('')
+  useEffect(() => {
+    const key = parseSignatureKey(parseResult)
+    if (appliedParseKey.current === key) return
+    appliedParseKey.current = key
+    if (parseResult.projectID) setSelectedProjectID(parseResult.projectID)
+    const patch = parseResult.schedule
+    if (!patch) return
+    setSchedule((current) => mergeParsedSchedule(current, patch))
+  }, [parseResult])
+  useEffect(() => {
+    let cancelled = false
+    getQuickCaptureCapabilities()
+      .then((value) => {
+        if (!cancelled) setCapabilities(value)
+      })
+      .catch(() => {
+        if (!cancelled) setCapabilities(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const inbox = availableProjects.find(
     (project) => project.system_role === 'inbox'
   )
@@ -36,6 +90,35 @@ export function QuickCaptureV2() {
     availableProjects.find((project) => project.id === selectedProjectID) ??
     inbox ??
     availableProjects[0]
+
+  async function handleAiParse() {
+    const text = title.trim()
+    if (text === '' || aiParsing) return
+    setAiParsing(true)
+    setAiError('')
+    try {
+      const result = await parseQuickCaptureWithAI(
+        text,
+        availableProjects.map((project) => project.name)
+      )
+      setTitle(result.title.trim() !== '' ? result.title.trim() : text)
+      setAiPriority(result.priority)
+      if (result.project) {
+        const match = availableProjects.find(
+          (project) => project.name === result.project
+        )
+        if (match) setSelectedProjectID(match.id)
+      }
+      if (result.schedule) {
+        const patch = aiScheduleToPatch(result.schedule)
+        setSchedule((current) => mergeParsedSchedule(current, patch))
+      }
+    } catch {
+      setAiError('AI 解析失败，已保留原始内容，可直接创建任务。')
+    } finally {
+      setAiParsing(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,8 +133,8 @@ export function QuickCaptureV2() {
     try {
       await createTask.mutateAsync({
         project_id: selectedProject.id,
-        title: title.trim(),
-        priority: 0,
+        title: parseResult.title,
+        priority: aiPriority ?? parseResult.priority ?? 0,
         schedule: buildTaskScheduleInput(schedule),
       })
       showNotice(`任务已添加到「${selectedProject.name}」`)
@@ -111,6 +194,16 @@ export function QuickCaptureV2() {
         >
           语音 / 文字生成计划
         </Button>
+        {capabilities?.available ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={aiParsing || title.trim() === ''}
+            onClick={handleAiParse}
+          >
+            {aiParsing ? 'AI 解析中…' : 'AI 智能解析'}
+          </Button>
+        ) : null}
         <textarea
           aria-label="快速捕获任务标题"
           className="quick-capture-textarea"
@@ -119,8 +212,21 @@ export function QuickCaptureV2() {
           placeholder="有什么需要记下来？"
           autoFocus
           data-modal-autofocus
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => {
+            setTitle(event.target.value)
+            setAiPriority(null)
+          }}
         />
+        {parseHintFor(parseResult) !== '' ? (
+          <p className="quick-capture-parse-hint" role="status">
+            {parseHintFor(parseResult)}
+          </p>
+        ) : null}
+        {capabilities && !capabilities.available && capabilities.reason ? (
+          <p className="quick-capture-parse-hint" role="status">
+            {capabilities.reason}
+          </p>
+        ) : null}
         <div className="quick-capture-v2-destination">
           <label>
             <span>归属项目</span>
@@ -160,6 +266,11 @@ export function QuickCaptureV2() {
             暂无可用项目，请先创建项目。
           </div>
         ) : null}
+        {aiError !== '' ? (
+          <div className="quick-capture-error" role="alert">
+            {aiError}
+          </div>
+        ) : null}
         {error !== '' ? (
           <div className="quick-capture-error" role="alert">
             {error}
@@ -194,4 +305,111 @@ function projectOptionLabel(project: ProjectV2) {
   if (project.system_role === 'personal')
     return `${project.name} · 系统个人项目`
   return `${project.name} · ${project.kind === 'learning' ? '学习项目' : '标准项目'}`
+}
+
+function parseSignatureKey(result: QuickCaptureParseResult): string {
+  return JSON.stringify([
+    result.projectID,
+    result.priority,
+    result.schedule,
+    result.ambiguous,
+  ])
+}
+
+function mergeParsedSchedule(
+  current: TaskScheduleDraft,
+  patch: QuickCaptureSchedulePatch
+): TaskScheduleDraft {
+  let next = current
+  if (patch.recurrenceType !== 'none') {
+    next = {
+      ...next,
+      recurrenceType: patch.recurrenceType,
+      weeklyDays: patch.weeklyDays,
+      interval: patch.interval,
+    }
+  }
+  if (patch.startsOn) next = { ...next, startsOn: patch.startsOn }
+  if (patch.startTime) {
+    next = {
+      ...next,
+      startTime: patch.startTime,
+      endTime: patch.endTime || patch.startTime,
+    }
+  }
+  if (
+    patch.timingType === 'time_block' ||
+    (patch.timingType && next.timingType === 'unscheduled')
+  ) {
+    next = { ...next, timingType: patch.timingType }
+  }
+  return next
+}
+
+function aiScheduleToPatch(
+  patch: QuickCaptureAISchedulePatch
+): QuickCaptureSchedulePatch {
+  const recurrence = ['none', 'daily', 'weekly', 'monthly'].includes(
+    patch.recurrence_type
+  )
+    ? (patch.recurrence_type as QuickCaptureSchedulePatch['recurrenceType'])
+    : 'none'
+  const timingType =
+    patch.timing_type === 'date' || patch.timing_type === 'time_block'
+      ? patch.timing_type
+      : undefined
+  return {
+    recurrenceType: recurrence,
+    weeklyDays: patch.weekly_days,
+    interval: patch.interval,
+    timingType,
+    startsOn: patch.starts_on,
+    startTime: patch.start_time,
+    endTime: patch.end_time,
+  }
+}
+
+function parseHintFor(result: QuickCaptureParseResult): string {
+  if (result.ambiguous) {
+    return '时间或重复规则存在歧义，请在下方排期中确认。'
+  }
+  const patch = result.schedule
+  if (!patch) return ''
+  const parts: string[] = []
+  if (patch.startsOn) parts.push(`日期 ${patch.startsOn}`)
+  if (patch.startTime) {
+    parts.push(
+      patch.endTime && patch.endTime !== patch.startTime
+        ? `时间 ${patch.startTime}–${patch.endTime}`
+        : `时间 ${patch.startTime}`
+    )
+  }
+  const recurrence = recurrenceHintFor(patch)
+  if (recurrence !== '') parts.push(recurrence)
+  return parts.length > 0 ? `已识别：${parts.join('，')}` : ''
+}
+
+function recurrenceHintFor(patch: QuickCaptureSchedulePatch): string {
+  const interval = patch.interval !== undefined && patch.interval > 1 ? patch.interval : 1
+  switch (patch.recurrenceType) {
+    case 'daily':
+      return interval > 1 ? `每 ${interval} 天重复` : '每天重复'
+    case 'weekly': {
+      const days = patch.weeklyDays ?? []
+      const suffix =
+        days.length > 0 ? `（${days.map(weekdayLabel).join('、')}）` : ''
+      return interval > 1
+        ? `每 ${interval} 周重复${suffix}`
+        : `每周重复${suffix}`
+    }
+    case 'monthly':
+      return interval > 1 ? `每 ${interval} 个月重复` : '每月重复'
+    default:
+      return ''
+  }
+}
+
+function weekdayLabel(weekday: number): string {
+  const labels = ['日', '一', '二', '三', '四', '五', '六']
+  return `周${labels[weekday] ?? weekday}`
 }
