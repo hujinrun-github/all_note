@@ -14364,6 +14364,12 @@ select {
   padding: 0 10px 12px;
 }
 
+.notes-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 10px 14px;
+}
+
 .note-library-card {
   position: relative;
   display: grid;
@@ -14991,6 +14997,39 @@ select {
 
 .editor-association-error {
   color: #a04432;
+}
+
+.editor-meta-info .is-error {
+  color: #a04432;
+}
+
+.editor-save-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(160, 68, 50, 0.4);
+  border-radius: 8px;
+  background: rgba(160, 68, 50, 0.08);
+  color: #a04432;
+  font-size: 0.8rem;
+}
+
+.editor-save-error-banner button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid rgba(160, 68, 50, 0.5);
+  border-radius: 6px;
+  background: transparent;
+  color: #a04432;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.editor-save-error-banner button:hover {
+  background: rgba(160, 68, 50, 0.12);
 }
 
 .td-linked-note-link {

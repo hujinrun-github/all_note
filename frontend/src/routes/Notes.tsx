@@ -6,7 +6,7 @@ import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { useMemo, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { deleteNote, getNotes, type Note } from '../api/notes'
 import { useCreateNote } from '../hooks/useNotes'
 import type { ProjectV2 } from '../api/taskDomain'
@@ -45,12 +45,34 @@ export default function Notes() {
     [projectsQuery.data]
   )
   const createNote = useCreateNote()
-  const notesQ = useQuery({
+  const notesQ = useInfiniteQuery({
     queryKey: ['notes', sort],
-    queryFn: () => getNotes({ sort, page_size: 100 }),
+    queryFn: ({ pageParam }) =>
+      getNotes({ sort, page: pageParam as number, page_size: 100 }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _pages, lastPageParam) => {
+      const pagination = lastPage?.pagination
+      if (!pagination?.page_size) return undefined
+      return (lastPageParam as number) * pagination.page_size <
+        pagination.total
+        ? (lastPageParam as number) + 1
+        : undefined
+    },
   })
 
-  const notes = notesQ.data?.notes ?? []
+  const notes = useMemo(() => {
+    const seen = new Set<string>()
+    const merged: Note[] = []
+    for (const page of notesQ.data?.pages ?? []) {
+      for (const note of page.notes ?? []) {
+        if (!seen.has(note.id)) {
+          seen.add(note.id)
+          merged.push(note)
+        }
+      }
+    }
+    return merged
+  }, [notesQ.data])
   const tagCounts = useMemo(() => {
     const counts = new Map<string, number>()
     notes.forEach((note) => {
@@ -397,6 +419,19 @@ export default function Notes() {
                 <SearchEmptyIcon />
                 <strong>没有找到笔记</strong>
                 <p>试试其他项目、标签或搜索词。</p>
+              </div>
+            )}
+
+            {notesQ.hasNextPage && (
+              <div className="notes-load-more">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void notesQ.fetchNextPage()}
+                  disabled={notesQ.isFetchingNextPage}
+                >
+                  {notesQ.isFetchingNextPage ? '加载中…' : '加载更多'}
+                </Button>
               </div>
             )}
           </section>

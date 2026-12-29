@@ -37,6 +37,19 @@ function renderNotes() {
   )
 }
 
+function noteStub(id: string, title: string) {
+  return {
+    id,
+    title,
+    body: `${title}正文`,
+    folder_id: '__uncategorized',
+    tags: '[]',
+    projects: null,
+    created_at: 100,
+    updated_at: 200,
+  }
+}
+
 describe('Notes library', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -177,6 +190,36 @@ describe('Notes library', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ project_ids: ['project-ai'] })
     )
+  })
+
+  it('loads the next server page when more notes remain', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getNotes)
+      .mockResolvedValueOnce({
+        notes: [noteStub('note-1', '第一篇'), noteStub('note-2', '第二篇')],
+        pagination: { page: 1, page_size: 2, total: 5 },
+      } as unknown as Awaited<ReturnType<typeof getNotes>>)
+      .mockResolvedValueOnce({
+        notes: [noteStub('note-3', '第三篇')],
+        pagination: { page: 2, page_size: 2, total: 5 },
+      } as unknown as Awaited<ReturnType<typeof getNotes>>)
+    renderNotes()
+
+    expect(
+      await screen.findByRole('button', { name: /第一篇.*第一篇正文/ })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: '加载更多' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '加载更多' }))
+
+    expect(
+      await screen.findByRole('button', { name: /第三篇.*第三篇正文/ })
+    ).toBeVisible()
+    expect(getNotes).toHaveBeenCalledTimes(2)
+    expect(getNotes).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2 })
+    )
+    expect(screen.getByRole('button', { name: '加载更多' })).toBeVisible()
   })
 
   it('shows an error when note creation fails', async () => {
