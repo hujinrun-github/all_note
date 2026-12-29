@@ -168,12 +168,13 @@ describe('SyncSettingsPanel', () => {
   })
 
   it('deletes unused target', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     renderPanel()
 
     await userEvent.click(await screen.findByRole('button', { name: '删除同步目标 Personal Notion' }))
+    // Confirming through the Modal dialog performs the deletion.
+    await screen.findByText('删除同步目标')
+    await userEvent.click(screen.getByRole('button', { name: '删除' }))
 
     await waitFor(() => expect(syncApi.deleteSyncTarget).toHaveBeenCalledWith('notion-1'))
-    confirmSpy.mockRestore()
   })
 })

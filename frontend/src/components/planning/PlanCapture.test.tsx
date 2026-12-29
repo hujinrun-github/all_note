@@ -257,7 +257,6 @@ it('keeps text input available after microphone permission denial and confirms u
       }
     }
   )
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   mount()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: '开始录音' }))
@@ -265,7 +264,11 @@ it('keeps text input available after microphone permission denial and confirms u
   await user.type(screen.getByLabelText('计划描述'), '仍然可以打字')
   expect(screen.getByRole('button', { name: '生成计划草稿' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: '关闭计划面板' }))
-  expect(confirm).toHaveBeenCalled()
+  // The Modal confirm dialog appears and cancelling keeps the panel open.
+  expect(
+    await screen.findByText('录音或文字尚未全部保存，关闭会丢失未上传录音和未保存修改。仍要关闭吗？'),
+  ).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '取消' }))
   expect(useUIStore.getState().captureOpen).toBe(true)
   vi.unstubAllGlobals()
 })

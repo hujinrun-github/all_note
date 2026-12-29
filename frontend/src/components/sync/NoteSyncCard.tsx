@@ -7,6 +7,7 @@ import {
   useSyncNote,
   useSyncTargets,
 } from '../../hooks/useSync'
+import { useConfirm } from '../ui/ConfirmDialog'
 
 const DO_NOT_SYNC = '__none__'
 
@@ -82,6 +83,7 @@ export function NoteSyncCard({ noteID }: { noteID: string }) {
   const putBinding = usePutNoteSyncBinding(noteID)
   const deleteBinding = useDeleteNoteSyncBinding(noteID)
   const syncNote = useSyncNote(noteID)
+  const { confirm, dialog } = useConfirm()
   const [message, setMessage] = useState<SyncMessage | null>(null)
 
   const bindingResponse = bindingQ.data
@@ -119,11 +121,13 @@ export function NoteSyncCard({ noteID }: { noteID: string }) {
 
       if (binding && binding.target_id !== nextTargetID) {
         const nextTarget = targets.find((target) => target.id === nextTargetID)
-        const confirmed = window.confirm(
-          `这篇笔记已经绑定到 ${currentTarget ? targetOptionLabel(currentTarget) : '其他同步目标'}。要改为 ${
+        const confirmed = await confirm({
+          title: '更换同步目标',
+          message: `这篇笔记已经绑定到 ${currentTarget ? targetOptionLabel(currentTarget) : '其他同步目标'}。要改为 ${
             nextTarget ? targetOptionLabel(nextTarget) : '新的同步目标'
           } 吗？`,
-        )
+          confirmLabel: '更换',
+        })
         if (!confirmed) return
         payload.expected_target_id = binding.target_id
         payload.confirm_changed_target = true
@@ -184,6 +188,7 @@ export function NoteSyncCard({ noteID }: { noteID: string }) {
       <button type="button" className="secondary-action" onClick={handleSync} disabled={!binding || isBusy}>
         {syncNote.isPending ? '同步中' : '同步此笔记'}
       </button>
+      {dialog}
     </div>
   )
 }

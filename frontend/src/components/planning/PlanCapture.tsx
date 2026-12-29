@@ -10,6 +10,7 @@ import { workspaceQueryKeys } from '../../hooks/useWorkspace'
 import { useVoiceRecorder } from '../../hooks/useVoiceRecorder'
 import { useUIStore } from '../../stores/ui'
 import { Modal } from '../ui/Modal'
+import { useConfirm } from '../ui/ConfirmDialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { NativeSelect, NativeSelectOption } from '../ui/native-select'
@@ -71,6 +72,7 @@ const jobErrorMessages: Record<string, string> = {
 }
 
 export default function PlanCapture() {
+  const { confirm, dialog } = useConfirm()
   const queryClient = useQueryClient()
   const projectContext = useUIStore((state) => state.captureProjectID)
   const closeCapture = useUIStore((state) => state.setCaptureOpen)
@@ -235,7 +237,7 @@ export default function PlanCapture() {
     await queryClient.invalidateQueries({ queryKey: ['planning', 'drafts'] })
     return current
   }
-  function close() {
+  async function close() {
     if (busyRef.current) return
     if (
       recorder.status === 'recording' ||
@@ -245,12 +247,14 @@ export default function PlanCapture() {
       dirtyRef.current ||
       (!draftRef.current && fieldsRef.current.input_text)
     ) {
-      if (
-        !window.confirm(
-          '录音或文字尚未全部保存，关闭会丢失未上传录音和未保存修改。仍要关闭吗？'
-        )
-      )
-        return
+      const confirmed = await confirm({
+        title: '关闭计划面板',
+        message:
+          '录音或文字尚未全部保存，关闭会丢失未上传录音和未保存修改。仍要关闭吗？',
+        confirmLabel: '仍要关闭',
+        destructive: true,
+      })
+      if (!confirmed) return
     }
     recorder.cancel()
     closeCapture(false)
@@ -398,6 +402,7 @@ export default function PlanCapture() {
     (!validation.conflicts.length || allowConflicts)
 
   return (
+    <>
     <Modal
       className="plan-capture-dialog"
       labelledBy="plan-capture-title"
@@ -521,9 +526,12 @@ export default function PlanCapture() {
                     void run('正在恢复草稿', async () => {
                       if (
                         (dirtyRef.current || recorder.blob || recording) &&
-                        !window.confirm(
-                          '打开已保存草稿将替换当前未保存输入，是否继续？'
-                        )
+                        !(await confirm({
+                          title: '替换当前输入',
+                          message: '打开已保存草稿将替换当前未保存输入，是否继续？',
+                          confirmLabel: '继续',
+                          destructive: true,
+                        }))
                       )
                         return
                       const next = await planning.getPlanDraft(item.id)
@@ -653,15 +661,20 @@ export default function PlanCapture() {
                           isJobActive
                         }
                         onClick={() => {
-                          if (
-                            !recorder.blob ||
-                            window.confirm(
-                              '重新录音会丢弃尚未上传的录音，是否继续？'
+                          void (async () => {
+                            if (
+                              recorder.blob &&
+                              !(await confirm({
+                                title: '重新录音',
+                                message: '重新录音会丢弃尚未上传的录音，是否继续？',
+                                confirmLabel: '重新录音',
+                                destructive: true,
+                              }))
                             )
-                          ) {
+                              return
                             setValidation(undefined)
                             void recorder.start()
-                          }
+                          })()
                         }}
                       >
                         <Mic data-icon="inline-start" />
@@ -1080,9 +1093,12 @@ export default function PlanCapture() {
               onClick={() =>
                 void run('正在放弃草稿', async () => {
                   if (
-                    !window.confirm(
-                      '放弃这份草稿并删除录音？此操作不会影响已创建任务。'
-                    )
+                    !(await confirm({
+                      title: '放弃草稿',
+                      message: '放弃这份草稿并删除录音？此操作不会影响已创建任务。',
+                      confirmLabel: '放弃',
+                      destructive: true,
+                    }))
                   )
                     return
                   await planning.deletePlanDraft(draft.id)
@@ -1100,6 +1116,8 @@ export default function PlanCapture() {
         ) : null}
       </section>
     </Modal>
+    {dialog}
+    </>
   )
 }
 

@@ -3,6 +3,7 @@ import type { SyncTarget } from '../../api/sync'
 import { useDeleteSyncTarget, useSaveSyncTarget, useSyncTargets } from '../../hooks/useSync'
 import { NotionSyncPanel } from './NotionSyncPanel'
 import { ObsidianSyncPanel } from './ObsidianSyncPanel'
+import { useConfirm } from '../ui/ConfirmDialog'
 
 type SyncTab = 'obsidian' | 'notion'
 
@@ -49,6 +50,7 @@ export function SyncSettingsPanel({
   const targetsQ = useSyncTargets()
   const saveTarget = useSaveSyncTarget()
   const deleteTarget = useDeleteSyncTarget()
+  const { confirm, dialog } = useConfirm()
   const targets = targetsQ.data ?? []
 
   async function handleMakeDefault(target: SyncTarget) {
@@ -63,7 +65,12 @@ export function SyncSettingsPanel({
 
   async function handleDeleteTarget(target: SyncTarget) {
     setMessage(null)
-    const confirmed = window.confirm(`确定删除同步目标 ${target.name} 吗？`)
+    const confirmed = await confirm({
+      title: '删除同步目标',
+      message: `确定删除同步目标 ${target.name} 吗？`,
+      confirmLabel: '删除',
+      destructive: true,
+    })
     if (!confirmed) return
     try {
       await deleteTarget.mutateAsync(target.id)
@@ -161,6 +168,7 @@ export function SyncSettingsPanel({
           </div>
         </div>
       </section>
+      {dialog}
     </div>
   )
 }

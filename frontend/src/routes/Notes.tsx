@@ -17,8 +17,10 @@ import { PodcastImportDialog } from '../components/imports/PodcastImportDialog'
 import { ContentImportTray } from '../components/imports/ContentImportTray'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { DetailPanel } from '../components/ui/DetailPanel'
+import { useConfirm } from '../components/ui/ConfirmDialog'
 
 export default function Notes() {
+  const { confirm, dialog } = useConfirm()
   const mobile = useMediaQuery('(max-width: 820px)')
   const [focusMode, setFocusMode] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -108,7 +110,13 @@ export default function Notes() {
   }
 
   async function handleDeleteNote(note: Note) {
-    if (!window.confirm(`确定删除“${note.title}”吗？`)) return
+    const confirmed = await confirm({
+      title: '删除笔记',
+      message: `确定删除“${note.title}”吗？`,
+      confirmLabel: '删除',
+      destructive: true,
+    })
+    if (!confirmed) return
     await deleteNote(note.id)
     if (selectedNoteID === note.id) setSelectedNoteID('')
     await notesQ.refetch()
@@ -525,6 +533,7 @@ export default function Notes() {
         onOpen={() => setContentImportTrayOpen(true)}
         onClose={() => setContentImportTrayOpen(false)}
       />
+      {dialog}
     </section>
   )
 }
