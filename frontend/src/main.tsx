@@ -13,6 +13,7 @@ import './styles/planning-theme.css'
 import './styles/personal-workspace-shell.css'
 import './styles/personal-workspace-home.css'
 import './styles/folio-pages.css'
+import './styles/confirm-dialog.css'
 
 installDeployRecovery()
 

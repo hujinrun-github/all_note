@@ -27,12 +27,12 @@
   --color-fs-border-hover: #d4ccb8;
   --color-fs-text: #2c2416;
   --color-fs-text-secondary: #5c4f3a;
-  --color-fs-text-muted: #a09880;
+  --color-fs-text-muted: #766f58;
   --color-fs-text-disabled: #d4cec0;
-  --color-fs-accent: #b87333;
+  --color-fs-accent: #9c622b;
   --color-fs-accent-hover: #8b5e3c;
-  --color-fs-warning: #d4a017;
-  --color-fs-success: #6b9b37;
+  --color-fs-warning: #8d6a0f;
+  --color-fs-success: #54792b;
 
   --font-family-sans:
     'PingFang SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont,

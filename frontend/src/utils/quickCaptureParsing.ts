@@ -190,11 +190,6 @@ function applyMonthDayDate(state: MutableState, day: number) {
   state.hasDate = true
 }
 
-function applyMonthDayText(state: MutableState, raw: string) {
-  const day = Number(raw)
-  if (day >= 1 && day <= 31) applyMonthDayDate(state, day)
-  else state.ambiguous = true
-}
 
 function applyRelativeDay(state: MutableState, token: string) {
   const offsets: Record<string, number> = {
@@ -301,10 +296,6 @@ function applyDateTokens(state: MutableState, text: string): string {
   return working
 }
 
-interface ClockResolution {
-  startMinutes: number
-  endMinutes?: number
-}
 
 function resolveClockHours(
   modifier: string | undefined,

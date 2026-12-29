@@ -145,15 +145,19 @@ describe('NoteSyncCard', () => {
 
   it('changing target requires confirmation', async () => {
     mockBinding(boundResponse(targets[0]))
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     renderCard()
 
     const selector = await findReadySelector()
     await waitFor(() => expect(selector).toHaveValue('obs-1'))
     await userEvent.selectOptions(selector, 'notion-1')
+    // Cancelling the Modal confirm dialog leaves the binding untouched.
+    await screen.findByText('更换同步目标')
+    await userEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(syncApi.putNoteSyncBinding).not.toHaveBeenCalled()
 
     await userEvent.selectOptions(selector, 'notion-1')
+    await screen.findByText(/这篇笔记已经绑定到/)
+    await userEvent.click(screen.getByRole('button', { name: '更换' }))
     await waitFor(() =>
       expect(syncApi.putNoteSyncBinding).toHaveBeenCalledWith('note-1', {
         target_id: 'notion-1',
@@ -161,8 +165,6 @@ describe('NoteSyncCard', () => {
         confirm_changed_target: true,
       }),
     )
-
-    confirmSpy.mockRestore()
   })
 
   it('choosing do not sync deletes binding with expected fields', async () => {

@@ -328,6 +328,13 @@ P1 登录与核心路径：通过 / 失败
 
 新增页面或按钮时，必须同时更新本清单，并至少增加一个对应的单元测试或 Playwright 操作用例。
 
+## 2026-12-30 共享确认对话框与对比度令牌调整
+
+- 新增共享组件 `frontend/src/components/ui/ConfirmDialog.tsx`（`useConfirm()`），全部 8 处原生 `window.confirm` 调用已迁移为既有 Modal 确认模式，覆盖笔记删除、附件删除、同步目标删除/更换与计划面板的关闭、草稿替换、重新录音、放弃草稿。确认/取消语义、默认文案（取消/确认）、取消按钮自动聚焦、Esc 与遮罩取消行为与现有 Modal 一致；删除类操作使用 destructive 样式。
+- 自动化覆盖：新增 `frontend/src/components/ui/ConfirmDialog.test.tsx`（确认/取消 resolve、默认与自定义文案、取消按钮焦点）；更新 `PlanCapture.test.tsx`、`NoteSyncCard.test.tsx`、`SyncSettingsPanel.test.tsx` 中依赖 `window.confirm`  spy 的用例，改为断言对话框标题与点击确认/取消按钮。
+- `frontend/src/styles/index.css` 顶层 `@theme` 中 4 个对比度不达标的 `fs-*` 令牌已加深以满足 WCAG AA 4.5:1（相对页面背景 `#f7f4ee`）：`fs-text-muted` `#a09880→#766f58`（4.57:1）、`fs-accent` `#b87333→#9c622b`（4.56:1）、`fs-warning` `#d4a017→#8d6a0f`（4.55:1）、`fs-success` `#6b9b37→#54792b`（4.61:1）。所有既有用法（含白字叠加深色底）对比度均不降。`workspace-desktop.css` 在 ≥821px 的覆盖值不在本轮范围。
+- 对应对照条目：WEB-608（笔记删除确认流程）、WEB-609（同步面板）、WEB-1005（对话框焦点与 Esc）行为不变，均由更新后的单元测试覆盖。
+
 ## 2026-11-19 聚合接口接入验证
 
 - `npm run test:regression` 全部通过：lint、56 个文件 / 376 个单元测试、TypeScript 与生产构建，以及 49 个 UI 用例；8 个仅适用特定设备的用例按配置跳过。

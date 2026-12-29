@@ -1,0 +1,35 @@
+.workspace-modal.confirm-dialog {
+  width: 420px;
+  max-width: calc(100vw - 28px);
+  background: var(--card, #ffffff);
+  color: var(--foreground, #1f2937);
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgb(30 39 55 / 18%);
+  padding: 0;
+}
+.workspace-modal.confirm-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+.confirm-dialog-body {
+  padding: clamp(18px, 4vw, 24px);
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+}
+.confirm-dialog-body h2 {
+  font-family: var(--display, inherit);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+.confirm-dialog-message {
+  margin: 0;
+  color: var(--muted-foreground, #6b7280);
+  overflow-wrap: anywhere;
+}
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

@@ -1584,10 +1584,22 @@ test('capture starts empty, keeps focus contained, and confirms successful creat
     (req) => req.url().endsWith('/api/tasks') && req.method() === 'POST'
   )
   await dialog.getByRole('button', { name: '创建任务' }).click()
-  expect((await request).postDataJSON()).toMatchObject({
-    title: '准备明天的项目评审',
-    project_id: 'inbox',
+  // Smart parsing (QCAP-01) strips the recognized “明天” token from the
+  // submitted title and fills the schedule instead.
+  const createdBody = (await request).postDataJSON()
+  expect(createdBody.title).toBe('准备的项目评审')
+  expect(createdBody).toMatchObject({ project_id: 'inbox' })
+  // The browser clock is pinned by fixtureAPI (see setFixedTime there), so the
+  // parser resolves “明天” against that date, not the real system clock.
+  // Derive the expected value from the browser’s own clock to stay anchored.
+  const tomorrowKey = await page.evaluate(() => {
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    return `${tomorrow.getFullYear()}-${String(
+      tomorrow.getMonth() + 1
+    ).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
   })
+  expect(createdBody.schedule?.starts_on).toBe(tomorrowKey)
   await expect(dialog).not.toBeVisible()
   await expect(page.getByRole('status')).toHaveText('任务已添加到「收件箱」')
   if (isMobile) {
