@@ -69,6 +69,41 @@ describe('Login', () => {
     })
   })
 
+  it('sends weak passwords to the server instead of blocking client-side', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Login />
+      </MemoryRouter>,
+    )
+
+    await user.type(screen.getByLabelText('邮箱'), 'admin@example.com')
+    await user.type(screen.getByLabelText('密码'), 'short')
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'admin@example.com', password: 'short' }),
+      )
+    })
+    expect(screen.queryByText('密码至少 8 位，并且需要同时包含字母和数字')).not.toBeInTheDocument()
+  })
+
+  it('blocks submission only when the password is empty', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Login />
+      </MemoryRouter>,
+    )
+
+    await user.type(screen.getByLabelText('邮箱'), 'admin@example.com')
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('请输入密码')
+    expect(login).not.toHaveBeenCalled()
+  })
+
   it('routes temporary-password accounts to the password change page', async () => {
     const user = userEvent.setup()
     vi.mocked(login).mockResolvedValue({

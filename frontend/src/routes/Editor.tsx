@@ -227,6 +227,7 @@ export default function EditorPage() {
   const liveFuriganaRequestRef = useRef<AbortController | null>(null)
   const liveFuriganaGenerationRef = useRef(0)
   const isApplyingLiveFuriganaRef = useRef(false)
+  const [saveError, setSaveError] = useState(false)
   const [projectFilterID, setProjectFilterID] = useState('')
   const [associationLoadedID, setAssociationLoadedID] = useState<string | null>(
     null
@@ -330,6 +331,17 @@ export default function EditorPage() {
     }
   }, [autoSyncEnabled, isAutoSyncPending, syncCurrentNote])
 
+  const handleSaveSuccess = useCallback(() => {
+    setSaveError(false)
+    syncAfterSave()
+  }, [syncAfterSave])
+
+  const handleSaveError = useCallback(() => setSaveError(true), [])
+
+  useEffect(() => {
+    setSaveError(false)
+  }, [id])
+
   const save = useCallback(() => {
     if (!id || !title.trim() || !editor || editor.isDestroyed) return
     updateNote.mutate(
@@ -338,9 +350,9 @@ export default function EditorPage() {
         title: title.trim(),
         body: getMarkdown(editor),
       },
-      { onSuccess: syncAfterSave }
+      { onSuccess: handleSaveSuccess, onError: handleSaveError }
     )
-  }, [id, title, editor, updateNote, syncAfterSave])
+  }, [id, title, editor, updateNote, handleSaveSuccess, handleSaveError])
 
   useEffect(() => {
     if (!editor || !id) return
@@ -358,12 +370,20 @@ export default function EditorPage() {
             title: title.trim(),
             body: markdown,
           },
-          { onSuccess: syncAfterSave }
+          { onSuccess: handleSaveSuccess, onError: handleSaveError }
         )
       }
     }, 5000)
     return () => clearInterval(timer)
-  }, [editor, title, id, note, updateNote, syncAfterSave])
+  }, [
+    editor,
+    title,
+    id,
+    note,
+    updateNote,
+    handleSaveSuccess,
+    handleSaveError,
+  ])
 
   async function setTaskNote(taskID: string, noteID: string) {
     const task = allTasks.find((candidate) => candidate.id === taskID)
@@ -728,6 +748,14 @@ export default function EditorPage() {
       className={`editor-workspace ${isFullscreen ? 'is-fullscreen' : ''} ${inspectorOpen ? '' : 'is-inspector-hidden'}`}
     >
       <section className="editor-page">
+        {saveError && (
+          <div className="editor-save-error-banner" role="alert">
+            <span>自动保存失败，正在自动重试，也可点击立即重试。</span>
+            <button type="button" onClick={save}>
+              点击重试
+            </button>
+          </div>
+        )}
         <div className="editor-meta">
           <button
             onClick={() => navigate('/notes')}
@@ -745,8 +773,14 @@ export default function EditorPage() {
                   minute: '2-digit',
                 })}
               </span>
-              <span>{updateNote.isPending ? '保存中' : '已保存'}</span>
-              {updateNote.isPending && (
+              <span className={saveError ? 'is-error' : undefined}>
+                {saveError
+                  ? '保存失败'
+                  : updateNote.isPending
+                    ? '保存中'
+                    : '已保存'}
+              </span>
+              {updateNote.isPending && !saveError && (
                 <span className="editor-save-dot" title="保存中" />
               )}
               {isAutoSyncPending && <span>同步中</span>}

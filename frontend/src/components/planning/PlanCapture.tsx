@@ -10,6 +10,7 @@ import { workspaceQueryKeys } from '../../hooks/useWorkspace'
 import { useVoiceRecorder } from '../../hooks/useVoiceRecorder'
 import { useUIStore } from '../../stores/ui'
 import { Modal } from '../ui/Modal'
+import { useConfirmDialog } from '../ui/ConfirmDialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { NativeSelect, NativeSelectOption } from '../ui/native-select'
@@ -100,6 +101,7 @@ export default function PlanCapture() {
     horizon: 'short' | 'long'
   } | null>(null)
   const [receipt, setReceipt] = useState<planning.PlanReceipt>()
+  const { confirm, confirmDialog } = useConfirmDialog()
   const createRequest = useRef<
     Parameters<typeof planning.createPlanDraft>[0] | null
   >(null)
@@ -235,7 +237,7 @@ export default function PlanCapture() {
     await queryClient.invalidateQueries({ queryKey: ['planning', 'drafts'] })
     return current
   }
-  function close() {
+  async function close() {
     if (busyRef.current) return
     if (
       recorder.status === 'recording' ||
@@ -245,12 +247,12 @@ export default function PlanCapture() {
       dirtyRef.current ||
       (!draftRef.current && fieldsRef.current.input_text)
     ) {
-      if (
-        !window.confirm(
-          '录音或文字尚未全部保存，关闭会丢失未上传录音和未保存修改。仍要关闭吗？'
-        )
-      )
-        return
+      const keepGoing = await confirm({
+        message:
+          '录音或文字尚未全部保存，关闭会丢失未上传录音和未保存修改。仍要关闭吗？',
+        destructive: true,
+      })
+      if (!keepGoing) return
     }
     recorder.cancel()
     closeCapture(false)
@@ -521,9 +523,10 @@ export default function PlanCapture() {
                     void run('正在恢复草稿', async () => {
                       if (
                         (dirtyRef.current || recorder.blob || recording) &&
-                        !window.confirm(
-                          '打开已保存草稿将替换当前未保存输入，是否继续？'
-                        )
+                        !(await confirm({
+                          message: '打开已保存草稿将替换当前未保存输入，是否继续？',
+                          destructive: true,
+                        }))
                       )
                         return
                       const next = await planning.getPlanDraft(item.id)
@@ -653,15 +656,18 @@ export default function PlanCapture() {
                           isJobActive
                         }
                         onClick={() => {
-                          if (
-                            !recorder.blob ||
-                            window.confirm(
-                              '重新录音会丢弃尚未上传的录音，是否继续？'
-                            )
-                          ) {
-                            setValidation(undefined)
-                            void recorder.start()
-                          }
+                          void (async () => {
+                            if (
+                              !recorder.blob ||
+                              (await confirm({
+                                message: '重新录音会丢弃尚未上传的录音，是否继续？',
+                                destructive: true,
+                              }))
+                            ) {
+                              setValidation(undefined)
+                              void recorder.start()
+                            }
+                          })()
                         }}
                       >
                         <Mic data-icon="inline-start" />
@@ -1079,12 +1085,11 @@ export default function PlanCapture() {
               disabled={!!busy || isJobActive}
               onClick={() =>
                 void run('正在放弃草稿', async () => {
-                  if (
-                    !window.confirm(
-                      '放弃这份草稿并删除录音？此操作不会影响已创建任务。'
-                    )
-                  )
-                    return
+                  const keepGoing = await confirm({
+                    message: '放弃这份草稿并删除录音？此操作不会影响已创建任务。',
+                    destructive: true,
+                  })
+                  if (!keepGoing) return
                   await planning.deletePlanDraft(draft.id)
                   recorder.cancel()
                   closeCapture(false)
@@ -1099,6 +1104,7 @@ export default function PlanCapture() {
           </div>
         ) : null}
       </section>
+      {confirmDialog}
     </Modal>
   )
 }

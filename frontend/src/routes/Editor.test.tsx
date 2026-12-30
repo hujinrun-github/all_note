@@ -260,6 +260,28 @@ describe('Editor auto sync', () => {
     expect(syncApi.syncObsidianNote).not.toHaveBeenCalled()
   })
 
+  it('shows a save failure banner and clears it once a retry succeeds', async () => {
+    vi.mocked(notesApi.updateNote).mockRejectedValueOnce(
+      new APIError(500, 'UNKNOWN', 'save failed')
+    )
+    const user = userEvent.setup()
+    const { container } = renderEditor()
+
+    expect(await screen.findByDisplayValue('Auto Sync Note')).toBeVisible()
+
+    await user.click(container.querySelector<HTMLButtonElement>('.editor-save-btn')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('自动保存失败')
+    expect(screen.getByText('保存失败')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '点击重试' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    )
+    expect(screen.getByText('已保存')).toBeVisible()
+  })
+
   it('links the note to a v2 task selected through its project', async () => {
     const user = userEvent.setup()
     renderEditor()

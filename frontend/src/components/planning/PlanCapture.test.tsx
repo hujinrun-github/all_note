@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -257,7 +257,6 @@ it('keeps text input available after microphone permission denial and confirms u
       }
     }
   )
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   mount()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: '开始录音' }))
@@ -265,7 +264,8 @@ it('keeps text input available after microphone permission denial and confirms u
   await user.type(screen.getByLabelText('计划描述'), '仍然可以打字')
   expect(screen.getByRole('button', { name: '生成计划草稿' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: '关闭计划面板' }))
-  expect(confirm).toHaveBeenCalled()
+  const dialog = await screen.findByRole('dialog', { name: /录音或文字尚未全部保存/ })
+  await user.click(within(dialog).getByRole('button', { name: '取消' }))
   expect(useUIStore.getState().captureOpen).toBe(true)
   vi.unstubAllGlobals()
 })

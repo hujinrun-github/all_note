@@ -47,8 +47,8 @@ export default function Login() {
       return
     }
 
-    if (!isStrongEnough(password)) {
-      setError('密码至少 8 位，并且需要同时包含字母和数字')
+    if (!password) {
+      setError('请输入密码')
       return
     }
 
@@ -184,12 +184,6 @@ export default function Login() {
         </form>
       </section>
     </main>
-  )
-}
-
-function isStrongEnough(password: string) {
-  return (
-    password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
   )
 }
 

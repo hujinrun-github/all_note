@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Notes from './Notes'
-import { getNotes } from '../api/notes'
+import { deleteNote, getNotes } from '../api/notes'
 import { useCreateNote } from '../hooks/useNotes'
 import { useProjects } from '../hooks/useTaskDomain'
 
@@ -35,6 +35,19 @@ function renderNotes() {
       </QueryClientProvider>
     </MemoryRouter>
   )
+}
+
+function noteStub(id: string, title: string) {
+  return {
+    id,
+    title,
+    body: `${title}正文`,
+    folder_id: '__uncategorized',
+    tags: '[]',
+    projects: null,
+    created_at: 100,
+    updated_at: 200,
+  }
 }
 
 describe('Notes library', () => {
@@ -176,6 +189,68 @@ describe('Notes library', () => {
 
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ project_ids: ['project-ai'] })
+    )
+  })
+
+  it('loads the next server page when more notes remain', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getNotes)
+      .mockResolvedValueOnce({
+        notes: [noteStub('note-1', '第一篇'), noteStub('note-2', '第二篇')],
+        pagination: { page: 1, page_size: 2, total: 5 },
+      } as unknown as Awaited<ReturnType<typeof getNotes>>)
+      .mockResolvedValueOnce({
+        notes: [noteStub('note-3', '第三篇')],
+        pagination: { page: 2, page_size: 2, total: 5 },
+      } as unknown as Awaited<ReturnType<typeof getNotes>>)
+    renderNotes()
+
+    expect(
+      await screen.findByRole('button', { name: /第一篇.*第一篇正文/ })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: '加载更多' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '加载更多' }))
+
+    expect(
+      await screen.findByRole('button', { name: /第三篇.*第三篇正文/ })
+    ).toBeVisible()
+    expect(getNotes).toHaveBeenCalledTimes(2)
+    expect(getNotes).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2 })
+    )
+    expect(screen.getByRole('button', { name: '加载更多' })).toBeVisible()
+  })
+
+  it('requires in-app confirmation before deleting a note', async () => {
+    const user = userEvent.setup()
+    renderNotes()
+    await screen.findByRole('heading', { name: '第一篇' })
+
+    await user.click(screen.getByRole('button', { name: '删除笔记 第一篇' }))
+    const cancelDialog = await screen.findByRole('dialog', { name: /确定删除“第一篇”吗？/ })
+    await user.click(within(cancelDialog).getByRole('button', { name: '取消' }))
+    expect(deleteNote).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '删除笔记 第一篇' }))
+    const confirmDialog = await screen.findByRole('dialog', { name: /确定删除“第一篇”吗？/ })
+    await user.click(within(confirmDialog).getByRole('button', { name: '确认删除' }))
+
+    await waitFor(() => expect(deleteNote).toHaveBeenCalledWith('note-1'))
+  })
+
+  it('announces a failed note delete with role=alert', async () => {
+    vi.mocked(deleteNote).mockRejectedValueOnce(new Error('request failed'))
+    const user = userEvent.setup()
+    renderNotes()
+    await screen.findByRole('heading', { name: '第一篇' })
+
+    await user.click(screen.getByRole('button', { name: '删除笔记 第一篇' }))
+    const dialog = await screen.findByRole('dialog', { name: /确定删除“第一篇”吗？/ })
+    await user.click(within(dialog).getByRole('button', { name: '确认删除' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '删除笔记失败，请稍后重试。'
     )
   })
 

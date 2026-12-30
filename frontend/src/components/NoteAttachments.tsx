@@ -7,6 +7,7 @@ import {
   useTranscribeVoiceNote,
   useUploadNoteAttachment,
 } from '../hooks/useNotes'
+import { useConfirmDialog } from './ui/ConfirmDialog'
 
 const CLIENT_MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024
 
@@ -23,6 +24,7 @@ export function NoteAttachmentsSection({
   const transcribe = useTranscribeVoiceNote(noteID)
   const inputRef = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState('')
+  const { confirm, confirmDialog } = useConfirmDialog()
 
   async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -42,7 +44,12 @@ export function NoteAttachmentsSection({
 
   async function deleteAttachment(attachment: NoteAttachment) {
     if (!attachment.deletable || remove.isPending) return
-    if (!window.confirm(`确定删除附件“${attachment.original_name}”吗？`)) {
+    const confirmed = await confirm({
+      message: `确定删除附件“${attachment.original_name}”吗？`,
+      confirmLabel: '确认删除',
+      destructive: true,
+    })
+    if (!confirmed) {
       return
     }
     setMessage('')
@@ -147,6 +154,7 @@ export function NoteAttachmentsSection({
       <p className="note-attachment-hint">
         每篇笔记最多 20 个附件，单个文件默认不超过 200 MiB。
       </p>
+      {confirmDialog}
     </section>
   )
 }
